@@ -1,0 +1,78 @@
+import { appendEvent, getDb, getProject, loadLedger } from "@/lib/db";
+import { estimateTokens } from "@/lib/ledger/budget";
+import type { AgentRole, EventKind } from "@/lib/ledger/schema";
+import { serializeLedger } from "@/lib/ledger/serialize";
+import { projectCalibration, recordUsage } from "@/lib/project";
+import { stream } from "@/lib/savant/client";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+const ROLE_TASK: Record<Exclude<AgentRole, "reviewer">, string> = {
+  chat: "Reply to the latest user message in the history as a research partner. Be direct and specific. Cite sources by id, e.g. (s0012), and quote verbatim when a fact matters.",
+  researcher:
+    "You are the Researcher agent. Answer the latest user message by surveying ALL sources: what the evidence says, where sources agree, where they disagree, and what is missing. Cite source ids for every statement.",
+  writer:
+    "You are the Writer agent. Following the latest user message, write academic prose for the draft that is consistent with the sources, with decisions made earlier in the history, and with the existing draft. Put a marker like [[cite:s0012]] after every sentence that relies on a source. Do not state anything the sources do not support.",
+  citation:
+    "You are the Citation agent. For the latest user message, find the sources that support each claim. For each claim give the source id and a verbatim supporting quote, or say plainly that no source in the project supports it.",
+};
+
+const ROLE_EVENT: Record<Exclude<AgentRole, "reviewer">, EventKind> = {
+  chat: "assistant",
+  researcher: "agent:researcher",
+  writer: "agent:writer",
+  citation: "agent:citation",
+};
+
+/**
+ * One turn of the single long session. The whole ledger is sent every time:
+ * no summarizing, no compaction, no retrieval. Streams newline-delimited JSON.
+ */
+export async function POST(request: Request, { params }: Ctx) {
+  const { id } = await params;
+  const db = getDb();
+  const project = getProject(db, id);
+  if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const body = (await request.json()) as { message?: string; role?: AgentRole };
+  const message = body.message?.trim();
+  if (!message) return Response.json({ error: "Message is empty." }, { status: 400 });
+  const role = body.role && body.role in ROLE_TASK ? (body.role as Exclude<AgentRole, "reviewer">) : "chat";
+
+  appendEvent(db, id, "user", message, { role });
+  const serialized = serializeLedger(loadLedger(db, id), ROLE_TASK[role]);
+  const encoder = new TextEncoder();
+
+  const bodyStream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: unknown) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      try {
+        for await (const event of stream({
+          messages: serialized.messages,
+          estimatedInputTokens: estimateTokens(serialized.chars.total, projectCalibration(project)),
+          cacheKey: `project-${id}`,
+          effort: role === "chat" ? "low" : "high",
+          maxTokens: 60_000,
+          signal: request.signal,
+        })) {
+          if (event.type === "done") {
+            const saved = appendEvent(db, id, ROLE_EVENT[role], event.result.content, {
+              usage: event.result.usage,
+              latencyMs: event.result.latencyMs,
+            });
+            recordUsage(id, serialized.chars.total, event.result.usage?.promptTokens);
+            send({ type: "done", event: saved, usage: event.result.usage, latencyMs: event.result.latencyMs });
+          } else {
+            send(event);
+          }
+        }
+      } catch (error) {
+        send({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(bodyStream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}

@@ -1,0 +1,299 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+:root {
+  --background: #fafaf9;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), "Segoe UI", Arial, sans-serif;
+}
+
+/* The page: academic defaults (Times New Roman 12pt, 1.5 spacing, justified). */
+.sheet .sheet-content {
+  min-height: 100%;
+  outline: none;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 12pt;
+  line-height: 1.5;
+  color: #000;
+}
+
+.sheet .sheet-content p {
+  margin: 0;
+  text-indent: 1.27cm;
+  text-align: justify;
+}
+
+.sheet .sheet-content h1,
+.sheet .sheet-content h2,
+.sheet .sheet-content h3 {
+  margin: 0.6em 0 0.3em;
+  font-weight: 700;
+  text-indent: 0;
+  line-height: 1.5;
+}
+
+.sheet .sheet-content h1 {
+  font-size: 14pt;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.sheet .sheet-content h2 {
+  font-size: 12pt;
+}
+
+.sheet .sheet-content h3 {
+  font-size: 12pt;
+  font-style: italic;
+}
+
+.sheet .sheet-content ul,
+.sheet .sheet-content ol {
+  margin: 0;
+  padding-left: 1.27cm;
+}
+
+.sheet .sheet-content ul {
+  list-style: disc;
+}
+
+.sheet .sheet-content ol {
+  list-style: decimal;
+}
+
+.sheet .sheet-content li p,
+.sheet .sheet-content td p,
+.sheet .sheet-content th p,
+.sheet .sheet-content blockquote p {
+  text-indent: 0;
+}
+
+.sheet .sheet-content blockquote {
+  margin: 0.5em 1.27cm;
+}
+
+.sheet .sheet-content table {
+  width: 100%;
+  margin: 0.6em 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.sheet .sheet-content td,
+.sheet .sheet-content th {
+  position: relative;
+  border: 1px solid #000;
+  padding: 2pt 5pt;
+  vertical-align: top;
+}
+
+.sheet .sheet-content th {
+  font-weight: 700;
+  text-align: center;
+}
+
+.sheet .sheet-content .selectedCell {
+  background: #e5e5e5;
+}
+
+.sheet .sheet-content .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 4px;
+  background: #171717;
+  pointer-events: none;
+}
+
+.sheet .sheet-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* A manual page break, shown as a dashed rule on screen. */
+.sheet .sheet-content hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px dashed #9ca3af;
+}
+
+@media print {
+  .sheet .sheet-content hr {
+    border: 0;
+    break-after: page;
+  }
+}
+
+/* Citation chip: looks like text in the chosen style, behaves like a link to the evidence. */
+.sheet .sheet-content .cite-chip {
+  cursor: pointer;
+  border-radius: 2px;
+  background: #f0f0f0;
+  box-shadow: 0 0 0 1px #f0f0f0;
+  white-space: normal;
+}
+
+.sheet .sheet-content .cite-chip:hover {
+  background: #d9d9d9;
+  box-shadow: 0 0 0 1px #d9d9d9;
+}
+
+.sheet .sheet-content .cite-chip.is-selected {
+  background: #171717;
+  box-shadow: 0 0 0 1px #171717;
+  color: #fff;
+}
+
+.sheet .sheet-content .cite-chip.is-missing {
+  color: #b91c1c;
+  cursor: default;
+}
+
+/* Reference list entries: hanging indent, as in a printed bibliography. */
+.sheet .sheet-content .reference-entry {
+  margin: 0 0 0.5em;
+  padding-left: 1.27cm;
+  text-indent: -1.27cm;
+  text-align: left;
+}
+
+.sheet .sheet-content .reference-entry button {
+  display: inline;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet .sheet-content .reference-entry button:hover {
+  background: #f0f0f0;
+}
+
+/* Print view (/project/[id]/print). */
+.print-root {
+  background: #ebebeb;
+  padding: 16px 0 48px;
+}
+
+.print-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: -16px 0 16px;
+  padding: 8px 16px;
+  background: #171717;
+  color: #fff;
+  font-size: 13px;
+}
+
+.print-bar button {
+  border-radius: 4px;
+  background: #fff;
+  padding: 4px 12px;
+  color: #171717;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.print-bar small {
+  opacity: 0.75;
+}
+
+.print-sheet {
+  width: 210mm;
+  margin: 0 auto 16px;
+  background: #fff;
+  padding: 2.54cm;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+@media print {
+  body,
+  .print-root {
+    background: #fff;
+    padding: 0;
+  }
+
+  .print-bar {
+    display: none;
+  }
+
+  .print-sheet {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+
+  .print-sheet:last-child {
+    break-after: auto;
+  }
+
+  /* Break pages line by line, like the editor does (no widow/orphan shuffling). */
+  .print-sheet .sheet-content * {
+    orphans: 1;
+    widows: 1;
+  }
+}
+
+/* Pages. Page numbers are CSS counters that run on across chapters and
+   restart where the numbering style changes (front matter i, ii, iii, then 1, 2, 3). */
+.sheets .sheet .rm-with-pagination,
+.sheets .sheet .rm-with-pagination .rm-first-page-header {
+  counter-reset: none;
+}
+
+.sheets .sheet.num-restart {
+  counter-reset: page-number 0 page-number-plus 1;
+}
+
+.sheets .sheet .rm-page-footer {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 12pt;
+  color: #000;
+}
+
+.sheets .sheet.num-roman .rm-with-pagination .rm-page-number::before {
+  content: counter(page-number, lower-roman);
+}
+
+.sheets .sheet.num-none .rm-with-pagination .rm-page-number::before {
+  content: "";
+}
+
+/* Formulas. */
+.sheet .sheet-content [data-type="inline-math"] {
+  cursor: pointer;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.sheet .sheet-content [data-type="inline-math"]:hover,
+.sheet .sheet-content [data-type="block-math"]:hover {
+  background: #f0f0f0;
+}
+
+.sheet .sheet-content [data-type="block-math"] {
+  margin: 0.6em 0;
+  cursor: pointer;
+  text-align: center;
+}
+
+.sheet .sheet-content .katex {
+  font-size: 1.05em;
+}
