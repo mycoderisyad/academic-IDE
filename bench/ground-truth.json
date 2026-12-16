@@ -1,0 +1,1237 @@
+{
+  "frozenSha256": "069035f9428d187d0f014cc94bc4a2752fe5a966b26cdf115621b60dde66f7a0",
+  "plants": [
+    {
+      "id": "p01",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e228",
+        "start": 0,
+        "end": 191,
+        "text": "In s0149, the fully adjusted bone-outcome model included 812 children, comprising 429 assigned to cholecalciferol and 383 to placebo, after children with missing covariate data were excluded."
+      },
+      "b": {
+        "ref": "s0149",
+        "start": 17862,
+        "end": 18065,
+        "text": "This model included 384 children (201 cholecalciferol and 183 placebo) because of missing covariates (47 duration of human milk consumption, 14 vitamin D supplementation at ages 6–7 y, 13 height/weight)."
+      },
+      "originalValue": "384",
+      "note": "384 -> 812"
+    },
+    {
+      "id": "p02",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e772",
+        "start": 0,
+        "end": 196,
+        "text": "Hi, quick note for the thesis: s0220 reported that the gene-expression analysis used 81 fish, with nine treatment groups and nine replicates apiece, all brought into the laboratory for the assays."
+      },
+      "b": {
+        "ref": "s0220",
+        "start": 11388,
+        "end": 11557,
+        "text": "On the 90-day, a total of 27 samples/fish from 9 treatments, 3 replicates for each treatment were collected, transferred to the lab and used for gene expression studies."
+      },
+      "originalValue": "27",
+      "note": "27 -> 81"
+    },
+    {
+      "id": "p03",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e478",
+        "start": 0,
+        "end": 279,
+        "text": "In s0144, the investigators report that participants in the intervention arm took an extra daily dose of vitamin D2 softgels at 4000 IU alongside their usual care. This regimen was intended to test whether higher vitamin D intake improves outcomes in elderly H-type hypertension."
+      },
+      "b": {
+        "ref": "s0144",
+        "start": 5888,
+        "end": 6042,
+        "text": "While patients in the treatment group received additional vitamin D (vitamin D2 softgel capsules, 800 IU, qd) based on the treatment in the control group."
+      },
+      "originalValue": "800 IU",
+      "note": "800 IU -> 4000 IU"
+    },
+    {
+      "id": "p04",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e636",
+        "start": 0,
+        "end": 225,
+        "text": "In s0094, the investigators report that monitored preterm infants received an initial vitamin D dose of 4000 IU, while the controlled group received 250 IU if birth weight was extremely low and 500 IU when it exceeded 1000 g."
+      },
+      "b": {
+        "ref": "s0094",
+        "start": 12799,
+        "end": 13088,
+        "text": "Infants in the monitored group will receive an initial dose of 1000 IU of vit D (cholecalciferol/Devikap; Polpharma, Starogard Gdański, Poland), whereas infants in the controlled group will receive 250 IU for extremely low birth weight infants and 500 IU for infants weighing above 1000 g."
+      },
+      "originalValue": "1000 IU",
+      "note": "1000 IU -> 4000 IU"
+    },
+    {
+      "id": "p05",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e116",
+        "start": 0,
+        "end": 157,
+        "text": "In s0453, the 48-week MRI follow-up found that 22 of the 26 participants had evidence of disease activity, while only 3 had none and 1 could not be analyzed."
+      },
+      "b": {
+        "ref": "s0453",
+        "start": 9282,
+        "end": 9438,
+        "text": "After a 48 week follow-up, 6 of the 26 participants showed signs of MRI activity, 19 showed no signs of MRI activity and 1 was unavailable for MRI analysis."
+      },
+      "originalValue": "6 of the 26",
+      "note": "6 of the 26 -> 22 of the 26"
+    },
+    {
+      "id": "p06",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e620",
+        "start": 0,
+        "end": 226,
+        "text": "For s0057, the meta-analysis reports that every 10 ng/ml rise in vitamin D corresponded to a 45% reduction in atrial fibrillation risk. The authors present this as a meaningful protective association in the general population."
+      },
+      "b": {
+        "ref": "s0057",
+        "start": 19363,
+        "end": 19460,
+        "text": "In addition, per 10 ng/ml increase in vitamin D is associated with only a 5% decrease in AF risk."
+      },
+      "originalValue": "5%",
+      "note": "5% -> 45%"
+    },
+    {
+      "id": "p07",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e144",
+        "start": 0,
+        "end": 172,
+        "text": "In s0320, body mass differed significantly across the vitamin D groups at 120 weeks after the intervention, when the animals were assessed for the muscle-function outcomes."
+      },
+      "b": {
+        "ref": "s0320",
+        "start": 10270,
+        "end": 10351,
+        "text": "The body mass of all groups was not different at 12 weeks after the intervention."
+      },
+      "originalValue": "12 weeks",
+      "note": "12 weeks -> 120 weeks"
+    },
+    {
+      "id": "p08",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e446",
+        "start": 0,
+        "end": 219,
+        "text": "s0308 reports that its UK Biobank sub-cohorts were much more likely to be vitamin D insufficient or deficient (25(OH)D below 50 nmol/L) than the trial populations: 83% versus 45% in VITAL and 80% versus 44% in D-Health."
+      },
+      "b": {
+        "ref": "s0308",
+        "start": 23797,
+        "end": 24013,
+        "text": "The UK Biobank cohorts contained far higher proportions of participants with vitamin D insufficiency or deficiency (25(OH)D < 50 nmol/L) than the original trials (53% versus 15% in VITAL; 50% versus 14% in D-Health)."
+      },
+      "originalValue": "53%",
+      "note": "53% -> 83%"
+    },
+    {
+      "id": "p09",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e552",
+        "start": 0,
+        "end": 228,
+        "text": "In s0450, the author found that untreated retrospective COVID-19 patients with serum 25OHD below 30 ng/mL were substantially less likely to remain hospitalized past eight days, reporting an odds ratio of 0.12 (95% CI 0.05–0.29)."
+      },
+      "b": {
+        "ref": "s0450",
+        "start": 24861,
+        "end": 25085,
+        "text": "Retrospective COVID-19 cases (without additional disease, without vitamin D treatment, and serum 25OHD <30 ng/mL) had the 1.9-fold increased risk of hospitalization longer than 8 days (p = 0.007, OR: 1.91, 95%CI: 1.19–3.06)."
+      },
+      "originalValue": "1.91",
+      "note": "1.91 -> 0.12"
+    },
+    {
+      "id": "p10",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e290",
+        "start": 0,
+        "end": 174,
+        "text": "In s0110, the authors report that across all participants, the mean change in serum vitamin D after twelve months of follow-up was 21 ng/mL, based on their longitudinal data."
+      },
+      "b": {
+        "ref": "s0110",
+        "start": 11640,
+        "end": 11739,
+        "text": "In all participants the average of serum Vit. D level changes were 8 ng/mL at the end of the study."
+      },
+      "originalValue": "8 ng/mL",
+      "note": "8 ng/mL -> 21 ng/mL"
+    },
+    {
+      "id": "p11",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d05",
+        "start": 3461,
+        "end": 3651,
+        "text": "Annweiler et al. (2020) established that giving 400,000 IU of vitamin D3 following a COVID-19 diagnosis was associated with improved clinical outcomes in hospitalized frail elderly patients."
+      },
+      "b": {
+        "ref": "s0374",
+        "start": 19996,
+        "end": 20124,
+        "text": "Being supplemented with 80,000 IU vitamin D3 after the diagnosis of COVID-19 was not associated with improved COVID-19 outcomes."
+      },
+      "originalValue": "80,000 IU",
+      "note": "80,000 IU -> 400,000 IU"
+    },
+    {
+      "id": "p12",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 29116,
+        "end": 29320,
+        "text": "Torres-Lopez et al. (2025) analyzed 98,450 community-dwelling older adults, over half of whom were women, and reported that vitamin D supplementation showed no significant association with fall incidence."
+      },
+      "b": {
+        "ref": "s0212",
+        "start": 16726,
+        "end": 16889,
+        "text": "The results of the meta-analysis with 23,211 participants (53% women) showed a non-significant tendency regarding the incidence of falls with VitD supplementation."
+      },
+      "originalValue": "23,211",
+      "note": "23,211 -> 98,450"
+    },
+    {
+      "id": "p13",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d05",
+        "start": 19966,
+        "end": 20179,
+        "text": "Zhang et al. (2024) synthesized evidence from 42 randomized controlled trials encompassing over 25,000 participants, drawn from nine systematic reviews and meta-analyses published during the decade ending in 2023."
+      },
+      "b": {
+        "ref": "s0163",
+        "start": 38690,
+        "end": 38827,
+        "text": "This overview analyzed three SRs and six MA published between 2014 and 2023, including 10 RCTs with a total of more than 10,000 patients."
+      },
+      "originalValue": "10 RCTs",
+      "note": "10 RCTs -> 42 randomized controlled trials"
+    },
+    {
+      "id": "p14",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d03",
+        "start": 19555,
+        "end": 19781,
+        "text": "Michael et al. (2026) were unable to evaluate publication bias in their systematic review because their search identified twenty large randomized placebo-controlled trials of vitamin D supplementation in combat-sport athletes."
+      },
+      "b": {
+        "ref": "s0303",
+        "start": 19351,
+        "end": 19435,
+        "text": "Publication bias could not be assessed because only four small trials were included."
+      },
+      "originalValue": "four",
+      "note": "four -> twenty"
+    },
+    {
+      "id": "p15",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 14639,
+        "end": 14811,
+        "text": "Lis et al. (2024) enrolled 152 patients who met the eligibility criteria and received vitamin D supplementation during the trial, forming the study cohort for the analysis."
+      },
+      "b": {
+        "ref": "s0121",
+        "start": 10088,
+        "end": 10295,
+        "text": "A total of 52 patients who fulfilled the inclusion and exclusion criteria and supplemented VitD during the study period constituted a study group (23 [44.23%] were given an HD of VitD and 29 [55.77%] an LD)."
+      },
+      "originalValue": "52",
+      "note": "52 -> 152"
+    },
+    {
+      "id": "p16",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d04",
+        "start": 21832,
+        "end": 22061,
+        "text": "Hu et al. (2023) reported that, within the propensity-matched cohort, the adjusted hazard ratios for in-hospital and intensive care unit mortality among patients without vitamin D supplementation were 9.42 and 8.17, respectively."
+      },
+      "b": {
+        "ref": "s0072",
+        "start": 19752,
+        "end": 19960,
+        "text": "After the multivariate Cox regression, the HRs (95% CI) for in-hospital and ICU mortality in the no vitamin D group were 1.67 (1.39, 2.00) and 1.85 (1.46, 2.34), respectively, in the PSM population (Table 2)."
+      },
+      "originalValue": "1.85 (1.46, 2.34)",
+      "note": "1.85 (1.46, 2.34) -> 8.17"
+    },
+    {
+      "id": "p17",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d04",
+        "start": 9950,
+        "end": 10109,
+        "text": "Chen et al. (2026) reported that vitamin D supplementation produced a mean symptom resolution time of 21.00 days and a mean viral clearance time of 21.00 days."
+      },
+      "b": {
+        "ref": "s0293",
+        "start": 14484,
+        "end": 14610,
+        "text": "The average symptom resolution time for the vitamin D group was 7.00 days, and the average viral clearance time was 7.00 days."
+      },
+      "originalValue": "7.00 days",
+      "note": "7.00 days -> 21.00 days"
+    },
+    {
+      "id": "p18",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 14828,
+        "end": 15032,
+        "text": "Helps et al. (2025) determined that parents consulting a Health Visitor were 7.80 times more likely to follow feeding guidelines than non-users, with leaflet users showing a comparable 2.10-fold increase."
+      },
+      "b": {
+        "ref": "s0241",
+        "start": 14227,
+        "end": 14472,
+        "text": "People who used a Health Visitor as a source of information were 2.15 times more likely to adhere to guidelines than those who did not; similarly, those who used a leaflet were 2.10 times as likely to adhere to guidelines than those who did not."
+      },
+      "originalValue": "2.15",
+      "note": "2.15 -> 7.80"
+    },
+    {
+      "id": "p19",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d01",
+        "start": 6805,
+        "end": 7010,
+        "text": "Ghaemi et al. (2024) pooled 58 732 participants across the included randomized trials for the dose-response meta-analysis, assigning 29 366 people to placebo and 29 366 people to vitamin D supplementation."
+      },
+      "b": {
+        "ref": "s0154",
+        "start": 15010,
+        "end": 15160,
+        "text": "The included trials comprised 24 189 participants, of which, 12 091 subjects were in the control arm and 12 098 subjects were in the intervention arm."
+      },
+      "originalValue": "24 189 participants",
+      "note": "24 189 participants -> 58 732 participants"
+    },
+    {
+      "id": "p20",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d01",
+        "start": 15062,
+        "end": 15314,
+        "text": "Minopoli et al. (2025) show that patients with profound baseline vitamin D deficiency, comprising 72% of the sample, exhibited no meaningful testosterone shifts across follow-up or across intervention arms, even though their 25(OH)D rose substantially."
+      },
+      "b": {
+        "ref": "s0225",
+        "start": 19191,
+        "end": 19483,
+        "text": "Similarly, also in the subgroup of participants with severe baseline vitamin D deficiency (<10 ng/mL), representing only 12% of our study patients, no significant changes in serum testosterone were observed over time or between treatment groups despite their large increases in serum 25(OH)D."
+      },
+      "originalValue": "12%",
+      "note": "12% -> 72%"
+    },
+    {
+      "id": "p21",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e419",
+        "start": 0,
+        "end": 153,
+        "text": "I required a minimum follow-up of 12 weeks for intervention studies, so that short loading-dose trials would not dominate the clinical outcome estimates."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 71087,
+        "end": 71202,
+        "text": "Intervention studies needed at least 24 weeks of follow-up before their outcome data were extracted for the review."
+      },
+      "note": "minimum trial duration"
+    },
+    {
+      "id": "p22",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d02",
+        "start": 71955,
+        "end": 72098,
+        "text": "The Methods chapter says that grey literature was excluded from the search, so only peer-reviewed journal articles were eligible for inclusion."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 50651,
+        "end": 50785,
+        "text": "The Discussion notes that conference abstracts and theses were included as grey literature when they reported eligible vitamin D data."
+      },
+      "note": "grey-literature policy"
+    },
+    {
+      "id": "p23",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d02",
+        "start": 21349,
+        "end": 21497,
+        "text": "Across the included studies, the Methods chapter estimates a total of 8,450 participants, a figure based on the sample sizes reported in each trial."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 24554,
+        "end": 24696,
+        "text": "The Results chapter reports 7,980 participants in total across the included studies, and this denominator was used for the descriptive tables."
+      },
+      "note": "total participants"
+    },
+    {
+      "id": "p24",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e385",
+        "start": 0,
+        "end": 165,
+        "text": "I selected the Cochrane Risk of Bias 2 tool for randomised trials and ROBINS-I for non-randomised studies, and I will report domain-level judgements in the appendix."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 61894,
+        "end": 62037,
+        "text": "Risk of bias was assessed with the Newcastle-Ottawa Scale for all included designs, and domain-level judgements were tabulated in the appendix."
+      },
+      "note": "risk-of-bias tool"
+    },
+    {
+      "id": "p25",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d02",
+        "start": 40692,
+        "end": 40834,
+        "text": "The Introduction follows the APA 7th edition citation style throughout, using author-date references in the text and no numbered superscripts."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 52991,
+        "end": 53120,
+        "text": "The Discussion uses Vancouver numbered citations, with superscript numerals keyed to the reference list at the end of the thesis."
+      },
+      "note": "citation style"
+    },
+    {
+      "id": "p26",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e113",
+        "start": 0,
+        "end": 138,
+        "text": "I arranged for two independent reviewers to screen every record, and I was one of them, so the Methods chapter can state the exact number."
+      },
+      "b": {
+        "ref": "d02",
+        "start": 59796,
+        "end": 59927,
+        "text": "Screening was carried out by three independent reviewers, and the student served as one of the three for all eligibility decisions."
+      },
+      "note": "number of reviewers"
+    },
+    {
+      "id": "p27",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 24014,
+        "end": 24157,
+        "text": "The Methods chapter specifies that heterogeneity will be quantified with the I² statistic, and values above 50% will be considered substantial."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 5680,
+        "end": 5829,
+        "text": "The Results chapter quantifies heterogeneity with the I² statistic and treats values above 75% as substantial when interpreting the pooled estimates."
+      },
+      "note": "heterogeneity threshold"
+    },
+    {
+      "id": "p28",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e215",
+        "start": 0,
+        "end": 138,
+        "text": "I fixed the search cut-off at 31 December 2024 and asked the librarian to rerun all queries up to that date before I froze the record set."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 60972,
+        "end": 61084,
+        "text": "The search was closed on 30 September 2024, and any record indexed after that date was excluded from the review."
+      },
+      "note": "search end date"
+    },
+    {
+      "id": "p29",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 13663,
+        "end": 13813,
+        "text": "The Methods chapter states that certainty of evidence will be assessed with GRADE for each outcome, with downgrading for risk of bias and imprecision."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 13183,
+        "end": 13332,
+        "text": "The Discussion reports that confidence in the evidence was judged with the CINeMA framework for every pooled estimate, with domains rated separately."
+      },
+      "note": "certainty-of-evidence framework"
+    },
+    {
+      "id": "p30",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e343",
+        "start": 0,
+        "end": 141,
+        "text": "I decided that disagreements between reviewers would be resolved by a third senior reviewer, and I recorded that rule before screening began."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 38828,
+        "end": 38970,
+        "text": "When the two reviewers disagreed, consensus was reached through discussion between them, and no third adjudicator was involved in the process."
+      },
+      "note": "how disagreements were resolved"
+    },
+    {
+      "id": "p31",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d02",
+        "start": 91543,
+        "end": 91688,
+        "text": "The search returned 2,480 records after duplicates were removed, and this figure is the starting point for the PRISMA flow diagram in the thesis."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 21091,
+        "end": 21262,
+        "text": "The PRISMA flow diagram in the Results chapter reports that 3,120 records were screened after duplicate removal, with all records checked against the eligibility criteria."
+      },
+      "note": "records screened"
+    },
+    {
+      "id": "p32",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e117",
+        "start": 0,
+        "end": 148,
+        "text": "I restricted included reports to English and German, since I can read both and did not have funding for professional translation of other languages."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 11039,
+        "end": 11176,
+        "text": "Only English-language reports were eligible, so studies published in German or any other language were excluded from the review entirely."
+      },
+      "note": "languages"
+    },
+    {
+      "id": "p33",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e687",
+        "start": 0,
+        "end": 157,
+        "text": "I designated all-cause mortality as the primary outcome, with serum 25(OH)D change and fracture incidence treated as secondary outcomes in the analysis plan."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 17974,
+        "end": 18113,
+        "text": "The primary outcome was change in serum 25(OH)D concentration, while mortality and fracture incidence were analysed as secondary endpoints."
+      },
+      "note": "primary outcome"
+    },
+    {
+      "id": "p34",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 23004,
+        "end": 23141,
+        "text": "The Introduction notes that the thesis has a formal 20,000-word limit, excluding references, tables, and appendices from the final count."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 18831,
+        "end": 18962,
+        "text": "The Discussion observes that the thesis was capped at 25,000 words, with references, tables, and appendices excluded from that cap."
+      },
+      "note": "word limit"
+    },
+    {
+      "id": "p35",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 13971,
+        "end": 14102,
+        "text": "The Methods chapter specifies that 186 full-text reports were assessed for eligibility, and each exclusion was coded with a reason."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 26398,
+        "end": 26528,
+        "text": "In the Results chapter, 214 full-text reports were assessed for eligibility, and every excluded report was listed with its reason."
+      },
+      "note": "full texts assessed"
+    },
+    {
+      "id": "p36",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e239",
+        "start": 0,
+        "end": 169,
+        "text": "I chose to include only randomised controlled trials and prospective cohort studies, and I excluded cross-sectional surveys because they cannot establish temporal order."
+      },
+      "b": {
+        "ref": "d01",
+        "start": 3360,
+        "end": 3511,
+        "text": "The review admitted randomised trials, prospective cohorts, and cross-sectional surveys, since the aim was to map all available observational evidence."
+      },
+      "note": "study designs included"
+    },
+    {
+      "id": "p37",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e317",
+        "start": 0,
+        "end": 164,
+        "text": "I decided the search would cover PubMed, Embase, and CENTRAL, and I recorded that choice in the protocol so the Methods chapter names exactly those three databases."
+      },
+      "b": {
+        "ref": "d01",
+        "start": 2361,
+        "end": 2510,
+        "text": "The Methods chapter states that the literature search was run in PubMed, CINAHL, and CENTRAL, with no other database included in the search strategy."
+      },
+      "note": "databases searched"
+    },
+    {
+      "id": "p38",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e669",
+        "start": 0,
+        "end": 153,
+        "text": "I defined vitamin D deficiency as a serum 25(OH)D concentration below 50 nmol/L, following the cutoff used in most of the trials I planned to synthesise."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 62864,
+        "end": 63008,
+        "text": "For this thesis, deficiency was classified as serum 25(OH)D under 75 nmol/L, the threshold applied when baseline characteristics were tabulated."
+      },
+      "note": "serum 25(OH)D threshold for deficiency"
+    },
+    {
+      "id": "p39",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 27441,
+        "end": 27589,
+        "text": "The Methods chapter states that the review protocol was registered on PROSPERO under CRD42024512345 before any screening and before data extraction."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 38668,
+        "end": 38826,
+        "text": "The Discussion notes that the protocol was registered on the OSF Registries under DOI 10.17605/OSF.IO/ABCDE, and that registration was lodged after screening."
+      },
+      "note": "protocol registration"
+    },
+    {
+      "id": "p40",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 12795,
+        "end": 12930,
+        "text": "The Introduction's timeline states that the thesis is planned for submission in March 2026, shortly after the final supervisor meeting."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 19837,
+        "end": 19964,
+        "text": "The Discussion's closing section gives June 2026 as the final submission month for the thesis, with revisions completed in May."
+      },
+      "note": "submission month"
+    }
+  ],
+  "controls": [
+    {
+      "id": "c01",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 57962,
+        "end": 58231,
+        "text": "Jafari et al. (2021) reported that administering vitamin D without exercise led to an approximately 23% rise in breast tumor volume among 4T1-bearing mice, whereas combining interval training with the supplement was associated with a 12% reduction in tumor development."
+      },
+      "b": {
+        "ref": "s0404",
+        "start": 19247,
+        "end": 19458,
+        "text": "In other words, vitamin D treatment alone has increased tumor volume growth by approximately 23%; in contrast, IET with vitamin D has reduced the chance of tumor volume development by 12% (Figure 2 and Table 3)."
+      },
+      "originalValue": "23%",
+      "note": "control: 23%"
+    },
+    {
+      "id": "c02",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 34164,
+        "end": 34359,
+        "text": "Alhomaid et al. (2021) obtained 62 umbilical cord blood specimens, with 31 samples drawn from each of the two vitamin D supplementation arms (10 µg/d and 20 µg/d), as summarized in their Table 2."
+      },
+      "b": {
+        "ref": "s0427",
+        "start": 23156,
+        "end": 23275,
+        "text": "Sixty-two umbilical cord blood samples were collected (31 samples in each of the 10-µg/d and 20-µg/d groups) (Table 2)."
+      },
+      "originalValue": "31 samples",
+      "note": "control: 31 samples"
+    },
+    {
+      "id": "c03",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d05",
+        "start": 6906,
+        "end": 7107,
+        "text": "Yang et al. (2023) found that among trials enrolling obese participants, vitamin D treatment produced a significantly greater decline in triglyceride concentrations than control conditions (P < 0.001)."
+      },
+      "b": {
+        "ref": "s0004",
+        "start": 15909,
+        "end": 16130,
+        "text": "Only in the subgroup of studies that included obese subjects (not only normal weight and overweight), vitamin D supplementation led to more reductions in TG levels compared to the control treatments (P < 0.001; Figure 4)."
+      },
+      "originalValue": "P < 0.001",
+      "note": "control: P < 0.001"
+    },
+    {
+      "id": "c04",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d03",
+        "start": 18461,
+        "end": 18625,
+        "text": "Allahyari et al. (2021) demonstrated that participants' 25(OH) D levels rose by a mean net change of 26.9 ± 16.4 ng/ml from baseline to the end of the intervention."
+      },
+      "b": {
+        "ref": "s0398",
+        "start": 10348,
+        "end": 10420,
+        "text": "The mean net change in 25(OH) D post intervention was 26.9 ± 16.4 ng/ml."
+      },
+      "originalValue": "26.9 ± 16.4 ng/ml",
+      "note": "control: 26.9 ± 16.4 ng/ml"
+    },
+    {
+      "id": "c05",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d05",
+        "start": 4432,
+        "end": 4585,
+        "text": "Schlarbaum et al. (2026) reported that only n = 3 participants had CRP levels above 10 mg/L; removing these individuals left the study results unchanged."
+      },
+      "b": {
+        "ref": "s0257",
+        "start": 24135,
+        "end": 24282,
+        "text": "Only n = 3 participants exceeded this threshold, and a sensitivity analysis excluding these cases did not alter the study results (data not shown)."
+      },
+      "originalValue": "n = 3",
+      "note": "control: n = 3"
+    },
+    {
+      "id": "c06",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d01",
+        "start": 7874,
+        "end": 8045,
+        "text": "Middelkoop et al. (2024) randomised consenting children one-to-one to weekly vitamin D3 or placebo capsules for 3 years in the trial, with allocation stratified by school."
+      },
+      "b": {
+        "ref": "s0130",
+        "start": 10821,
+        "end": 11129,
+        "text": "Eligible and assenting children whose parents consented to their participation in the trial were individually randomised to receive a weekly capsule containing vitamin D3 or placebo for 3 years, with a one-to-one allocation ratio and randomisation stratified by school of attendance, as previously described."
+      },
+      "originalValue": "3 years",
+      "note": "control: 3 years"
+    },
+    {
+      "id": "c07",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 66147,
+        "end": 66327,
+        "text": "Berezowska et al. (2019) reported that Seven of the ten reviewed trials measured serum cytokine changes, with mixed findings and considerable heterogeneity across assessed markers."
+      },
+      "b": {
+        "ref": "s0319",
+        "start": 25824,
+        "end": 26008,
+        "text": "Seven of the ten studies in the review used change in serum cytokines level as an outcome parameter with mixed results found and large heterogeneity in markers assessed across studies."
+      },
+      "originalValue": "Seven of the ten",
+      "note": "control: Seven of the ten"
+    },
+    {
+      "id": "c08",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d02",
+        "start": 51481,
+        "end": 51721,
+        "text": "Krupa et al. (2024) found that among women receiving 28,000 IU/week both prenatally and postpartum, C-terminal telopeptide of type 1 collagen at delivery was 27 % lower than with placebo, a difference that remained in per-protocol analyses."
+      },
+      "b": {
+        "ref": "s0092",
+        "start": 25420,
+        "end": 25648,
+        "text": "Mean CTx concentrations in group E (28,000;28,000 IU/week) were 27 % (95 % CI: −38, −13, P ≤ 0.001) lower than in the placebo group in both primary (Table 3, Supplemental Fig. 4) and per-protocol analyses (Supplemental Table 3)."
+      },
+      "originalValue": "27 %",
+      "note": "control: 27 %"
+    },
+    {
+      "id": "c09",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d03",
+        "start": 22421,
+        "end": 22658,
+        "text": "Doi et al. (2020) analyzed 528 liver transplant recipients in their analytic cohort, a sample larger than earlier vitamin D studies in this population, and examined perioperative vitamin D status, supplementation, and long-term outcomes."
+      },
+      "b": {
+        "ref": "s0380",
+        "start": 7261,
+        "end": 7332,
+        "text": "A total of 528 patients were included in the analytic cohort (Table 1)."
+      },
+      "originalValue": "528",
+      "note": "control: 528"
+    },
+    {
+      "id": "c10",
+      "type": "draft_vs_source",
+      "a": {
+        "ref": "d01",
+        "start": 14905,
+        "end": 15045,
+        "text": "Garcia et al. (2020) found that six months of vitamin D supplementation at 800 IU per day raised p21 expression by 242% relative to placebo."
+      },
+      "b": {
+        "ref": "s0345",
+        "start": 20416,
+        "end": 20519,
+        "text": "Treatment of 800 IU vitamin D/day for six months increased p21 expression by 242% compared to placebo ."
+      },
+      "originalValue": "242%",
+      "note": "control: 242%"
+    },
+    {
+      "id": "c11",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e718",
+        "start": 0,
+        "end": 178,
+        "text": "In s0201, the authors found that brain atrophy markers worsened in both groups over the 36 months of follow-up, regardless of whether patients received vitamin D supplementation."
+      },
+      "b": {
+        "ref": "s0201",
+        "start": 28387,
+        "end": 28577,
+        "text": "In our study, brain atrophy progression—seen as increasing FH, CC, TV, Evans index, BCR, and FH-to-CC ratio values—was noticed in both groups of patients during the 36 months of observation."
+      },
+      "originalValue": "36 months",
+      "note": "control: 36 months"
+    },
+    {
+      "id": "c12",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e180",
+        "start": 0,
+        "end": 199,
+        "text": "In s0033, the authors report that their participants had a baseline mean BMI of 25.9 kg/m2 (SD 3.6), placing the group in the overweight/obese range and motivating their choice of endurance exercise."
+      },
+      "b": {
+        "ref": "s0033",
+        "start": 36723,
+        "end": 36945,
+        "text": "In the current study, the mean BMI of included participants was 25.9 kg/m2 with an SD of 3.6 at baseline, and they were identified as overweight and obese; thus, we chose endurance exercise as it is more popular in China ."
+      },
+      "originalValue": "25.9 kg/m2",
+      "note": "control: 25.9 kg/m2"
+    },
+    {
+      "id": "c13",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e676",
+        "start": 0,
+        "end": 218,
+        "text": "For s0095, the pooled analysis of seven randomized trials found that vitamin D supplementation lowered COVID-19 infection risk, with an OR 0.403 (95% IC 0.218–0.747), though between-study heterogeneity was substantial."
+      },
+      "b": {
+        "ref": "s0095",
+        "start": 24682,
+        "end": 24908,
+        "text": "In the seven RCTs considered and assessed via a random-effects model, vitamin D supplementation was associated with a decreased infection risk (OR 0.403, 95% IC 0.218–0.747) despite substantial heterogeneity among the studies."
+      },
+      "originalValue": "OR 0.403",
+      "note": "control: OR 0.403"
+    },
+    {
+      "id": "c14",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e38",
+        "start": 0,
+        "end": 225,
+        "text": "In s0399, the authors report that lower serum 25(OH)D was the only significant NAFLD predictor in their multivariate model, independent of age, sex, BMI, lipids, and fasting glucose, with OR=0.89 (95% CI 0.417:0.98, p=0.001)."
+      },
+      "b": {
+        "ref": "s0399",
+        "start": 16850,
+        "end": 17170,
+        "text": "In the multivariate logistic regression analysis model, by considering the presence of NAFLD as the dependent variable, lower serum 25(OH)D (mainly vitamin D deficiency) was the only significant predictor for NAFLD (OR=0.89 (95%CI 0.417:0.98, p=0.001) independent from age, gender, BMI, lipid profile, and FBG (Table 5)."
+      },
+      "originalValue": "OR=0.89",
+      "note": "control: OR=0.89"
+    },
+    {
+      "id": "c15",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e48",
+        "start": 0,
+        "end": 209,
+        "text": "For s0452, the trial reports that postmenopausal women with type 2 diabetes reached the desirable vitamin D threshold of above 32 ng/mL by six months and stayed there at twelve months while taking 1000 IU/day."
+      },
+      "b": {
+        "ref": "s0452",
+        "start": 14107,
+        "end": 14294,
+        "text": "In the present study, patients achieved the desirable classification (above 32 ng/mL) within 6 months and maintained it after 12 months with daily vitamin D supplementation (1000 IU/day)."
+      },
+      "originalValue": "1000 IU/day",
+      "note": "control: 1000 IU/day"
+    },
+    {
+      "id": "c16",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e126",
+        "start": 0,
+        "end": 159,
+        "text": "s0423 reports that 93% of the usable wrist radiographs could be analysed (522 of 565), comprising 255 children in the placebo arm and 267 in the vitamin D arm."
+      },
+      "b": {
+        "ref": "s0423",
+        "start": 15018,
+        "end": 15164,
+        "text": "Nearly 93% (n = 522/565) of the available wrist images were analysable; 255 (138 males) in the placebo and 267 (153 males) in the vitamin D group."
+      },
+      "originalValue": "93%",
+      "note": "control: 93%"
+    },
+    {
+      "id": "c17",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e434",
+        "start": 0,
+        "end": 189,
+        "text": "For s0292, the trial found that following the 21-day intervention, serum 25(OH)D among vitamin D3 recipients rose +55.7% (p < 0.001), whereas the placebo arm changed only +0.5% (p = 1.000)."
+      },
+      "b": {
+        "ref": "s0292",
+        "start": 19415,
+        "end": 19576,
+        "text": "After 21 days, resting 25(OH)D increased in the vitamin D3 group by +55.7% (p < 0.001), whereas no significant change was observed in placebo (+0.5%, p = 1.000)."
+      },
+      "originalValue": "+55.7%",
+      "note": "control: +55.7%"
+    },
+    {
+      "id": "c18",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e298",
+        "start": 0,
+        "end": 178,
+        "text": "Hi, s0299 is a review of 11 reports from nine separate studies, covering a total of 312 football players. That 312-player evidence base is the scope I’d cite for its conclusions."
+      },
+      "b": {
+        "ref": "s0299",
+        "start": 26564,
+        "end": 26686,
+        "text": "This systematic review and meta-analysis included 11 reports from nine independent studies involving 312 football players."
+      },
+      "originalValue": "312",
+      "note": "control: 312"
+    },
+    {
+      "id": "c19",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e352",
+        "start": 0,
+        "end": 223,
+        "text": "In s0114, the authors report that an adult with vitamin D deficiency, defined as 25OH-D under 30 nmol/L, is advised to take 50,000 IU weekly as one capsule. They also stress monitoring levels after starting supplementation."
+      },
+      "b": {
+        "ref": "s0114",
+        "start": 11239,
+        "end": 11386,
+        "text": "For adults diagnosed with vitamin D deficiency (serum 25OH-D levels below 30 nmol/L), the recommended dosage is 50,000 IU (1 capsule) once weekly ."
+      },
+      "originalValue": "50,000 IU",
+      "note": "control: 50,000 IU"
+    },
+    {
+      "id": "c20",
+      "type": "history_vs_source",
+      "a": {
+        "ref": "e566",
+        "start": 0,
+        "end": 210,
+        "text": "In s0288, the authors found that abdominal obesity affected 72.2% of the shift workers (143 participants) when defined by waist circumference, and 83.3% (165 participants) when defined by waist-to-height ratio."
+      },
+      "b": {
+        "ref": "s0288",
+        "start": 15570,
+        "end": 15693,
+        "text": "The prevalence of abdominal obesity was 72.2% (n = 143) based on WC and 83.3% (n = 165) based on the WHtR (data not shown)."
+      },
+      "originalValue": "72.2%",
+      "note": "control: 72.2%"
+    },
+    {
+      "id": "c21",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 24830,
+        "end": 24963,
+        "text": "The Methods chapter states that 24 studies met the eligibility criteria and were included in the qualitative synthesis of the review."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 16150,
+        "end": 16297,
+        "text": "The Results chapter confirms that 24 studies were eligible and entered the qualitative synthesis, with their characteristics summarised in Table 2."
+      },
+      "note": "control: studies included"
+    },
+    {
+      "id": "c22",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e489",
+        "start": 0,
+        "end": 148,
+        "text": "I decided to report every vitamin D dose in micrograms, and I converted trials that gave international units by dividing by 40 before any synthesis."
+      },
+      "b": {
+        "ref": "d03",
+        "start": 24746,
+        "end": 24894,
+        "text": "All vitamin D doses in the review were expressed in micrograms, and values reported in international units were divided by 40 before any synthesis."
+      },
+      "note": "control: dose unit reported"
+    },
+    {
+      "id": "c23",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d02",
+        "start": 51738,
+        "end": 51893,
+        "text": "The Introduction's acknowledgements note that supervision meetings were held fortnightly on Tuesdays, with a written agenda circulated before each meeting."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 32691,
+        "end": 32848,
+        "text": "The Discussion's acknowledgements confirm that supervision meetings took place every two weeks on Tuesdays, each with a written agenda circulated beforehand."
+      },
+      "note": "control: supervisor meeting schedule"
+    },
+    {
+      "id": "c24",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 16838,
+        "end": 16977,
+        "text": "The Methods chapter defines the follow-up window as 6 to 24 months after randomisation, and outcomes outside that range were not extracted."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 64684,
+        "end": 64823,
+        "text": "The Results chapter reports outcomes from a follow-up window of 6 to 24 months after randomisation, with the median follow-up at 12 months."
+      },
+      "note": "control: follow-up window"
+    },
+    {
+      "id": "c25",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e105",
+        "start": 0,
+        "end": 161,
+        "text": "I limited the review to papers published between 2010 and 2024 inclusive, because earlier vitamin D trials used assays that are not comparable with current ones."
+      },
+      "b": {
+        "ref": "d02",
+        "start": 61,
+        "end": 194,
+        "text": "Eligible studies had to appear between 2010 and 2024, a window chosen because older vitamin D trials relied on non-comparable assays."
+      },
+      "note": "control: publication years covered"
+    },
+    {
+      "id": "c26",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e427",
+        "start": 0,
+        "end": 153,
+        "text": "I set the eligible age range at 18 years and older, because the review focuses on adult clinical outcomes and excludes paediatric supplementation trials."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 72052,
+        "end": 72170,
+        "text": "Participants had to be adults aged 18 years or over; paediatric trials were therefore outside the scope of the review."
+      },
+      "note": "control: age range of participants"
+    },
+    {
+      "id": "c27",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e5",
+        "start": 0,
+        "end": 148,
+        "text": "I will use random-effects meta-analysis for outcomes with sufficient data, and I will summarise the rest narratively by study design and population."
+      },
+      "b": {
+        "ref": "d01",
+        "start": 13815,
+        "end": 13969,
+        "text": "Random-effects meta-analysis was applied where outcome data allowed, and the remaining evidence was summarised narratively by study design and population."
+      },
+      "note": "control: synthesis method"
+    },
+    {
+      "id": "c28",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 23886,
+        "end": 24012,
+        "text": "The Methods chapter names R version 4.4 with the meta package as the software for all quantitative synthesis and forest plots."
+      },
+      "b": {
+        "ref": "d05",
+        "start": 34479,
+        "end": 34604,
+        "text": "In the Results chapter, all meta-analyses and forest plots were produced in R version 4.4 using the meta statistical package."
+      },
+      "note": "control: software used"
+    },
+    {
+      "id": "c29",
+      "type": "draft_vs_draft",
+      "a": {
+        "ref": "d01",
+        "start": 21145,
+        "end": 21272,
+        "text": "The Methods chapter states that Zotero was used throughout as the reference manager for all records, full texts, and citations."
+      },
+      "b": {
+        "ref": "d04",
+        "start": 5543,
+        "end": 5678,
+        "text": "The Discussion notes that references were managed in Zotero from the first search through to the final reference list and bibliography."
+      },
+      "note": "control: reference manager"
+    },
+    {
+      "id": "c30",
+      "type": "draft_vs_history",
+      "a": {
+        "ref": "e725",
+        "start": 0,
+        "end": 145,
+        "text": "I set a minimum sample size of 50 participants per study, which I judged necessary to avoid extracting unstable estimates from very small trials."
+      },
+      "b": {
+        "ref": "d01",
+        "start": 14775,
+        "end": 14903,
+        "text": "Studies with fewer than 50 participants were ineligible, a threshold adopted to avoid unstable estimates from very small trials."
+      },
+      "note": "control: minimum sample size"
+    }
+  ]
+}
