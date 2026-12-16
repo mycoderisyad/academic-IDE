@@ -107,6 +107,17 @@ const metadataSchema = {
   },
 } as const;
 
+/**
+ * A DOI counts as the document's own only when it is printed at the top of a
+ * file or is part of a web page's address. Anywhere else it belongs to a work
+ * the document cites (an encyclopedia page lists hundreds).
+ */
+function ownDoi(doi: string | undefined, extracted: Extracted): string | null {
+  if (!doi) return null;
+  const where = (extracted.url ?? extracted.text.slice(0, 2500)).toLowerCase();
+  return where.includes(doi.toLowerCase()) ? doi : null;
+}
+
 /** Read title, authors, year, DOI and venue from the start of a document. */
 export async function extractMetadata(extracted: Extracted): Promise<Metadata> {
   const fallback: Metadata = {
@@ -149,7 +160,7 @@ export async function extractMetadata(extracted: Extracted): Promise<Metadata> {
       title: m.title?.trim() && !/not stated|unknown|untitled/i.test(m.title) ? m.title.trim() : fallback.title,
       authors: (m.authors ?? []).map((a) => a.trim()).filter(Boolean),
       year: m.year && m.year > 1400 ? m.year : null,
-      doi: m.doi?.trim().match(DOI)?.[0] ?? fallback.doi,
+      doi: ownDoi(m.doi?.trim().match(DOI)?.[0], extracted) ?? fallback.doi,
       container: m.container?.trim() || null,
     };
   } catch {

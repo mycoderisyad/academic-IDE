@@ -47,7 +47,7 @@ function CitationChip({ node, selected }: NodeViewProps) {
     <NodeViewWrapper
       as="span"
       className={`cite-chip${selected ? " is-selected" : ""}${source ? "" : " is-missing"}`}
-      title={`${source?.title ?? "Source removed"}\n\nEvidence: “${attrs.quote}”\n\nClick to open the source at this passage.`}
+      title={`${source?.title ?? "Source removed"}\n\nEvidence: “${attrs.quote}”\n\nClick to go to this source in the reference list.`}
       onClick={() => source && openEvidence(attrs)}
     >
       {citationLabel(ctx, attrs.sid)}

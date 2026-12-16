@@ -68,7 +68,12 @@ function initials(given: string, sep = " "): string {
 const names = (s: CiteSource): Name[] => s.authors.map(parseName).filter((n) => n.family);
 const year = (s: CiteSource) => (s.year ? String(s.year) : "n.d.");
 const stripDot = (t: string) => t.trim().replace(/[.\s]+$/, "");
-const link = (s: CiteSource) => (s.doi ? `https://doi.org/${s.doi}` : (s.url ?? ""));
+/** The DOI when the stored value really is one; metadata sometimes holds a placeholder such as "Not stated". */
+const doiOf = (s: CiteSource): string | null => s.doi?.trim().match(/^(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/\S+)$/i)?.[1] ?? null;
+const link = (s: CiteSource) => {
+  const doi = doiOf(s);
+  return doi ? `https://doi.org/${doi}` : (s.url ?? "");
+};
 
 function shortTitle(s: CiteSource): string {
   const words = stripDot(s.title).split(" ");
@@ -162,14 +167,14 @@ export function bibliographyEntry(style: CitationStyle, s: CiteSource, number: n
       ? `${stripDot(apaAuthors(n))}. (${year(s)}). ${title}.${container ? ` ${container}.` : ""}${url ? ` ${url}` : ""}`
       : `${title}. (${year(s)}).${container ? ` ${container}.` : ""}${url ? ` ${url}` : ""}`;
   } else if (style === "ieee") {
-    const doi = s.doi ? ` doi: ${s.doi}.` : url ? ` [Online]. Available: ${url}` : "";
+    const doi = doiOf(s) ? ` doi: ${doiOf(s)}.` : url ? ` [Online]. Available: ${url}` : "";
     text = `[${number ?? "?"}] ${n.length ? `${ieeeAuthors(n)}, ` : ""}"${title}," ${container ? `${container}, ` : ""}${year(s)}.${doi}`;
   } else if (style === "chicago") {
     text = `${lead ? "" : `${stripDot(chicagoAuthors(n))}. `}${year(s)}. "${title}."${container ? ` ${container}.` : ""}${url ? ` ${url}.` : ""}`;
     if (lead) text = `"${title}." ${year(s)}.${container ? ` ${container}.` : ""}${url ? ` ${url}.` : ""}`;
   } else {
     text = `${n.length ? `${harvardAuthors(n)} ` : `${title} `}(${year(s)})${n.length ? ` '${title}'` : ""}${container ? `, ${container}` : ""}.${
-      s.doi ? ` doi: ${s.doi}.` : url ? ` Available at: ${url}.` : ""
+      doiOf(s) ? ` doi: ${doiOf(s)}.` : url ? ` Available at: ${url}.` : ""
     }`;
   }
   return { sid: s.sid, number, text, italic: container || null };

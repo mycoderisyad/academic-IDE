@@ -1,5 +1,6 @@
 "use client";
 
+import { PanelRight } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
 import { blocksToNodes, type CitationAttrs } from "@/lib/doc/tiptap";
@@ -99,6 +100,7 @@ export function AgentPanel(props: {
   onChanged: () => void;
   onOpenSource: OpenSource;
   onOpenFindings: () => void;
+  onHide: () => void;
 }) {
   const { projectId, events, sources, context, activeDoc, getEditor, onChanged, onOpenSource } = props;
   const [role, setRole] = useState<Role>("chat");
@@ -258,11 +260,20 @@ export function AgentPanel(props: {
   return (
     <aside className="flex min-h-0 flex-1 flex-col border-l border-neutral-300 bg-white">
       <div className="border-b border-neutral-200 px-3 py-2">
-        <div className="flex items-baseline justify-between">
+        <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-semibold text-neutral-900">Agents</h2>
-          <span className="text-[11px] text-neutral-500" title="There is no “new chat”. Everything stays in one context that is never summarised.">
+          <span className="ml-auto text-[11px] text-neutral-500" title="There is no “new chat”. Everything stays in one context that is never summarised.">
             one session · never compacted
           </span>
+          <button
+            type="button"
+            onClick={props.onHide}
+            title="Hide the agent panel"
+            aria-label="Hide the agent panel"
+            className="-mr-1.5 rounded p-1 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900"
+          >
+            <PanelRight size={16} aria-hidden />
+          </button>
         </div>
         <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Agent">
           {ROLES.map((r) => (

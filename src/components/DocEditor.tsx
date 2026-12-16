@@ -43,6 +43,9 @@ export interface Position {
   heading: number | null;
 }
 
+/** `Position.did` while the reference list is at the top of the view. */
+export const REFERENCES = "references";
+
 const LEAF = "￼";
 const HEADINGS = ":scope .sheet-content > h1, :scope .sheet-content > h2, :scope .sheet-content > h3";
 
@@ -103,6 +106,33 @@ export function askLatex(current = ""): string | null {
   return value === null ? null : value.trim();
 }
 
+/** Real pages for one sheet: paper size, margins and the page number in the footer. Shared by the chapters and the reference list. */
+export function pagination(pageSetup: PageSetup) {
+  const [w, h] = PAPER_MM[pageSetup.size];
+  const portrait = pageSetup.orientation === "portrait";
+  const margin = Math.round(pageSetup.margin * 10 * MM);
+  return PaginationPlus.configure({
+    pageWidth: Math.round((portrait ? w : h) * MM),
+    pageHeight: Math.round((portrait ? h : w) * MM),
+    // Header = marginTop + contentMarginTop, footer = marginBottom + contentMarginBottom + one
+    // 24px line for the page number. Both must add up to the page margin, so a page holds
+    // exactly as much text here as in the print view and the PDF.
+    marginTop: Math.max(0, margin - 30),
+    marginBottom: Math.max(0, margin - 54),
+    marginLeft: margin,
+    marginRight: margin,
+    contentMarginTop: 30,
+    contentMarginBottom: 30,
+    pageGap: 20,
+    pageGapBorderColor: "#d4d4d4",
+    pageBreakBackground: "#ebebeb",
+    headerLeft: "",
+    headerRight: "",
+    footerLeft: "",
+    footerRight: "{page}",
+  });
+}
+
 const NUMBERING_LABEL: Record<PageNumbering, string> = { none: "No page numbers", roman: "i, ii, iii", arabic: "1, 2, 3" };
 
 /** One chapter: its own editor, laid out as real pages inside the continuous document. */
@@ -124,10 +154,6 @@ function ChapterSheet(props: {
     saveRef.current = props.onSave;
   }, [props.onSave]);
 
-  const [w, h] = PAPER_MM[pageSetup.size];
-  const portrait = pageSetup.orientation === "portrait";
-  const margin = Math.round(pageSetup.margin * 10 * MM);
-
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -142,26 +168,7 @@ function ChapterSheet(props: {
       Mathematics.configure({ katexOptions: { throwOnError: false } }),
       Citation,
       // Real pages: content flows from page to page, each with its number in the footer.
-      PaginationPlus.configure({
-        pageWidth: Math.round((portrait ? w : h) * MM),
-        pageHeight: Math.round((portrait ? h : w) * MM),
-        // Header = marginTop + contentMarginTop, footer = marginBottom + contentMarginBottom + one
-        // 24px line for the page number. Both must add up to the page margin, so a page holds
-        // exactly as much text here as in the print view and the PDF.
-        marginTop: Math.max(0, margin - 30),
-        marginBottom: Math.max(0, margin - 54),
-        marginLeft: margin,
-        marginRight: margin,
-        contentMarginTop: 30,
-        contentMarginBottom: 30,
-        pageGap: 20,
-        pageGapBorderColor: "#d4d4d4",
-        pageBreakBackground: "#ebebeb",
-        headerLeft: "",
-        headerRight: "",
-        footerLeft: "",
-        footerRight: "{page}",
-      }),
+      pagination(pageSetup),
     ],
     content: document.contentJson as object,
     immediatelyRender: false,
@@ -231,8 +238,10 @@ function ChapterSheet(props: {
 export function DocEditor(props: {
   documents: DocumentState[];
   pageSetup: PageSetup;
-  /** Scroll to a chapter or heading; `n` changes on every request. */
-  jump: (Position & { n: number }) | null;
+  /** Scroll to a chapter or heading, or to the reference list (`refs`: true, or the source id of one entry); `n` changes on every request. */
+  jump: (Position & { n: number; refs?: string | true }) | null;
+  /** The generated reference list, shown as the last sheet. */
+  references: React.ReactNode;
   onPageSetup: (next: PageSetup) => void;
   onSave: (doc: DocSave) => void;
   onNumbering: (did: string, numbering: PageNumbering) => void;
@@ -284,9 +293,9 @@ export function DocEditor(props: {
     if (!root) return;
     const line = root.getBoundingClientRect().top + 96;
     let found: Position | null = null;
-    for (const sheet of root.querySelectorAll<HTMLElement>("[data-did]")) {
+    for (const sheet of root.querySelectorAll<HTMLElement>("[data-did], [data-refs]")) {
       if (found && sheet.getBoundingClientRect().top > line) break;
-      const did = sheet.dataset.did ?? "";
+      const did = sheet.dataset.did ?? REFERENCES;
       let heading: number | null = null;
       sheet.querySelectorAll(HEADINGS).forEach((h, i) => {
         if (h.getBoundingClientRect().top <= line) heading = i;
@@ -321,10 +330,15 @@ export function DocEditor(props: {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const go = () => {
-      const sheet = scroller.current?.querySelector<HTMLElement>(`[data-did="${jump.did}"]`);
-      const target = jump.heading === null ? sheet : sheet?.querySelectorAll<HTMLElement>(HEADINGS)[jump.heading];
-      if (target) {
-        target.scrollIntoView({ block: "start", behavior: tries ? "auto" : "smooth" });
+      const root = scroller.current;
+      const sheet = root?.querySelector<HTMLElement>(jump.refs ? "[data-refs]" : `[data-did="${jump.did}"]`);
+      const entry = typeof jump.refs === "string" ? sheet?.querySelector<HTMLElement>(`[data-ref-sid="${jump.refs}"]`) : null;
+      const target = jump.refs ? (entry ?? sheet) : jump.heading === null ? sheet : sheet?.querySelectorAll<HTMLElement>(HEADINGS)[jump.heading];
+      if (target && (entry || typeof jump.refs !== "string" || tries > 4)) {
+        // Mark the entry a citation in the text led to.
+        root?.querySelectorAll(".reference-entry.is-marked").forEach((e) => e.classList.remove("is-marked"));
+        entry?.classList.add("is-marked");
+        target.scrollIntoView({ block: entry ? "center" : "start", behavior: tries ? "auto" : "smooth" });
         return;
       }
       if (++tries < 12) timer = setTimeout(go, 80);
@@ -363,6 +377,7 @@ export function DocEditor(props: {
               onChange={onChange}
             />
           ))}
+          {props.references}
         </div>
       </div>
       <div className="flex h-7 shrink-0 items-center gap-4 border-t border-neutral-300 bg-[#fafafa] px-3 text-xs text-neutral-600">

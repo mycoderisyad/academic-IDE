@@ -1,5 +1,6 @@
 "use client";
 
+import { PanelLeft } from "lucide-react";
 import { useState } from "react";
 import type { Position } from "./DocEditor";
 import { shortSource, type DocumentState, type FindingState, type SourceMeta, type Tab } from "./types";
@@ -52,7 +53,8 @@ export function Explorer(props: {
   documents: DocumentState[];
   sources: SourceMeta[];
   findings: FindingState[];
-  citedCount: number;
+  /** Sources cited somewhere in the chapters. */
+  cited: Set<string>;
   active: Tab | null;
   /** Where the document view is scrolled to; null when another tab is shown. */
   position: Position | null;
@@ -62,12 +64,25 @@ export function Explorer(props: {
   onDeleteDocument: (did: string) => void;
   onAddSource: () => void;
   onDeleteSource: (sid: string) => void;
+  onHide: () => void;
 }) {
   const { documents, sources, findings, active, position, onOpen } = props;
   const high = findings.filter((f) => f.severity === "high").length;
 
   return (
     <nav aria-label="Project explorer" className="min-h-0 flex-1 overflow-auto border-r border-neutral-300 bg-[#fafafa]">
+      <div className="sticky top-0 z-10 flex h-8 items-center justify-between border-b border-neutral-300 bg-[#fafafa] pl-3 pr-1.5">
+        <h2 className="text-[13px] font-semibold text-neutral-900">Project</h2>
+        <button
+          type="button"
+          onClick={props.onHide}
+          title="Hide the project panel"
+          aria-label="Hide the project panel"
+          className="rounded p-1 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900"
+        >
+          <PanelLeft size={16} aria-hidden />
+        </button>
+      </div>
       <Section
         title="Outline"
         count={documents.length}
@@ -129,14 +144,14 @@ export function Explorer(props: {
             )}
           </div>
         ))}
-        <div className={rowClass(active?.kind === "references")}>
+        <div className={rowClass(position?.did === "references")}>
           <button
             type="button"
             title="The reference list is built automatically from the citations in your chapters"
             className="min-w-0 flex-1 truncate py-1 pl-6 text-left"
             onClick={() => onOpen({ kind: "references" })}
           >
-            References <span className="text-xs text-neutral-500">· {props.citedCount} cited</span>
+            References <span className="text-xs text-neutral-500">· {props.cited.size} cited</span>
           </button>
         </div>
       </Section>
@@ -164,7 +179,14 @@ export function Explorer(props: {
               className="min-w-0 flex-1 py-1 pl-6 text-left"
               onClick={() => onOpen({ kind: "source", sid: s.sid })}
             >
-              <span className="block truncate">{shortSource(s)}</span>
+              <span className="flex items-baseline gap-1.5">
+                <span className="truncate">{shortSource(s)}</span>
+                {!props.cited.has(s.sid) && (
+                  <span className="shrink-0 text-[11px] text-neutral-400" title="Not cited in any chapter yet, so it is not in the reference list">
+                    not cited
+                  </span>
+                )}
+              </span>
               {s.authors.length > 0 && <span className="block truncate text-xs text-neutral-500">{s.title}</span>}
             </button>
             <button

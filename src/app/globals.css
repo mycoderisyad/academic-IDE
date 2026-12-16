@@ -170,14 +170,18 @@ body {
   text-align: left;
 }
 
-.sheet .sheet-content .reference-entry button {
-  display: inline;
-  text-align: left;
+/* In the document an entry opens its source. */
+.sheets .sheet .sheet-content .reference-entry {
   cursor: pointer;
 }
 
-.sheet .sheet-content .reference-entry button:hover {
+.sheets .sheet .sheet-content .reference-entry:hover {
   background: #f0f0f0;
+}
+
+/* The entry a citation in the text led to. */
+.sheets .sheet .sheet-content .reference-entry.is-marked {
+  background: #e5e5e5;
 }
 
 /* Print view (/project/[id]/print). */

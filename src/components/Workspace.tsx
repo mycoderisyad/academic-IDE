@@ -8,10 +8,10 @@ import { citedSids, type Node } from "@/lib/doc/tiptap";
 import { AddSourceDialog } from "./AddSourceDialog";
 import { AgentPanel, type AgentPanelHandle } from "./AgentPanel";
 import { setCitationContext } from "./citations";
-import { DocEditor, type DocSave, type EditorHandle, type Position } from "./DocEditor";
+import { DocEditor, REFERENCES, type DocSave, type EditorHandle, type Position } from "./DocEditor";
 import { Explorer } from "./Explorer";
 import { FindingsView } from "./FindingsView";
-import { ReferencesView } from "./ReferencesView";
+import { ReferencesSheet } from "./ReferencesView";
 import { SourceViewer } from "./SourceViewer";
 import { formatTokens, parsePageSetup, shortSource, tabKey, type PageSetup, type ProjectState, type Tab } from "./types";
 
@@ -29,7 +29,9 @@ export function Workspace({ projectId }: { projectId: string }) {
   const [position, setPosition] = useState<Position | null>(null);
   /** Chapter the agents write into: the one last clicked in, or scrolled to. */
   const [targetDid, setTargetDid] = useState<string | null>(null);
-  const [jump, setJump] = useState<(Position & { n: number }) | null>(null);
+  const [jump, setJump] = useState<(Position & { n: number; refs?: string | true }) | null>(null);
+  /** Reference entry reached from a citation in the text, and the passage that citation rests on. */
+  const [marked, setMarked] = useState<{ sid: string; start: number; end: number } | null>(null);
   const handles = useRef(new Map<string, EditorHandle>());
   const agent = useRef<AgentPanelHandle | null>(null);
   const api = `/api/projects/${projectId}`;
@@ -42,6 +44,12 @@ export function Workspace({ projectId }: { projectId: string }) {
   }, [api]);
 
   const open = useCallback((tab: Tab) => {
+    if (tab.kind === "references") {
+      // The reference list is the last sheet of the document, not a tab of its own.
+      setActiveKey("doc");
+      setJump({ did: "", heading: null, refs: tab.sid ?? true, n: Date.now() });
+      return;
+    }
     const key = tabKey(tab);
     setTabs((current) => (current.some((t) => tabKey(t) === key) ? current.map((t) => (tabKey(t) === key ? tab : t)) : [...current, tab]));
     setActiveKey(key);
@@ -63,8 +71,8 @@ export function Workspace({ projectId }: { projectId: string }) {
         setState(loaded);
         const wanted = new URLSearchParams(window.location.search).get("tab");
         const doc = loaded.documents.find((d) => d.did === wanted) ?? loaded.documents[0];
+        if (doc) open({ kind: "doc", did: doc.did });
         if (wanted === "references" || wanted === "findings") open({ kind: wanted });
-        else if (doc) open({ kind: "doc", did: doc.did });
       })
       .catch(() => live && setError("Could not load the project."));
     return () => {
@@ -97,6 +105,8 @@ export function Workspace({ projectId }: { projectId: string }) {
   }, []);
   const onPosition = useCallback((next: Position, reason: "scroll" | "focus") => {
     if (reason === "scroll") setPosition(next);
+    // The reference list is not something the agents write into.
+    if (next.did === REFERENCES) return;
     // While the cursor is in a chapter, that chapter stays the target even if another one scrolls into view.
     if (reason === "focus" || !document.activeElement?.closest(".sheet-content")) setTargetDid(next.did);
   }, []);
@@ -117,7 +127,10 @@ export function Workspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     setCitationContext(
       { style, sources: new Map((state?.sources ?? []).map((s) => [s.sid, s])), numbers: bibliography.numbers },
-      (attrs) => open({ kind: "source", sid: attrs.sid, highlight: { start: attrs.start, end: attrs.end } }),
+      (attrs) => {
+        setMarked({ sid: attrs.sid, start: attrs.start, end: attrs.end });
+        open({ kind: "references", sid: attrs.sid });
+      },
     );
   }, [style, state?.sources, bibliography, open]);
 
@@ -139,22 +152,12 @@ export function Workspace({ projectId }: { projectId: string }) {
       const s = state.sources.find((x) => x.sid === tab.sid);
       return `Source · ${s ? shortSource(s) : tab.sid}`;
     }
-    return tab.kind === "references" ? referencesTitle : "Consistency check";
+    return "Consistency check";
   };
 
   return (
     <div className="grid h-screen grid-rows-[auto_1fr] bg-white text-neutral-900">
-      <header className="flex items-center gap-3 bg-[#171717] px-2 py-1.5 text-white">
-        <button
-          type="button"
-          onClick={() => setShowLeft((v) => !v)}
-          aria-pressed={showLeft}
-          title={showLeft ? "Hide the project panel" : "Show the project panel"}
-          aria-label="Toggle project panel"
-          className={`rounded p-1 hover:bg-white/25 ${showLeft ? "bg-white/15" : ""}`}
-        >
-          <PanelLeft size={16} aria-hidden />
-        </button>
+      <header className="flex items-center gap-3 bg-[#171717] px-3 py-1.5 text-white">
         <Link href="/" className="text-[13px] font-semibold hover:underline" title="All projects">
           Academic IDE
         </Link>
@@ -200,16 +203,6 @@ export function Workspace({ projectId }: { projectId: string }) {
           </div>
           <span className="tabular-nums">{formatTokens(context.estimatedInput)} / 4M tokens</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowRight((v) => !v)}
-          aria-pressed={showRight}
-          title={showRight ? "Hide the agent panel" : "Show the agent panel"}
-          aria-label="Toggle agent panel"
-          className={`rounded p-1 hover:bg-white/25 ${showRight ? "bg-white/15" : ""}`}
-        >
-          <PanelRight size={16} aria-hidden />
-        </button>
       </header>
 
       <div className="grid min-h-0" style={{ gridTemplateColumns: [showLeft && "250px", "minmax(0,1fr)", showRight && "360px"].filter(Boolean).join(" ") }}>
@@ -218,7 +211,7 @@ export function Workspace({ projectId }: { projectId: string }) {
             documents={state.documents}
             sources={state.sources}
             findings={state.findings}
-            citedCount={bibliography.entries.length}
+            cited={citedSet}
             active={active}
             position={active?.kind === "doc" ? (position ?? { did: active.did, heading: null }) : null}
             onOpen={open}
@@ -235,6 +228,7 @@ export function Workspace({ projectId }: { projectId: string }) {
             onRenameDocument={(did, title) => void send("/documents", "PATCH", { did, title })}
             onDeleteDocument={(did) => void send(`/documents?did=${did}`, "DELETE")}
             onAddSource={() => setAdding(true)}
+            onHide={() => setShowLeft(false)}
             onDeleteSource={(sid) => {
               close(`src:${sid}`);
               void send(`/sources?sid=${sid}`, "DELETE");
@@ -244,6 +238,17 @@ export function Workspace({ projectId }: { projectId: string }) {
 
         <main className="flex min-h-0 min-w-0 flex-col">
           <div className="flex h-8 shrink-0 items-end gap-px overflow-x-auto border-b border-neutral-300 bg-[#f0f0f0] px-1" role="tablist">
+            {!showLeft && (
+              <button
+                type="button"
+                onClick={() => setShowLeft(true)}
+                title="Show the project panel"
+                aria-label="Show the project panel"
+                className="mr-1 self-center rounded p-1 text-neutral-600 hover:bg-neutral-300 hover:text-neutral-900"
+              >
+                <PanelLeft size={16} aria-hidden />
+              </button>
+            )}
             {tabs.map((tab) => {
               const key = tabKey(tab);
               const label = tabLabel(tab);
@@ -266,6 +271,17 @@ export function Workspace({ projectId }: { projectId: string }) {
                 </div>
               );
             })}
+            {!showRight && (
+              <button
+                type="button"
+                onClick={() => setShowRight(true)}
+                title="Show the agent panel"
+                aria-label="Show the agent panel"
+                className="ml-auto self-center rounded p-1 text-neutral-600 hover:bg-neutral-300 hover:text-neutral-900"
+              >
+                <PanelRight size={16} aria-hidden />
+              </button>
+            )}
           </div>
           {/* The document stays mounted while other tabs are shown, so the cursor and scroll position survive. */}
           {hasDocTab && (
@@ -279,6 +295,19 @@ export function Workspace({ projectId }: { projectId: string }) {
                 onNumbering={(did, numbering) => void send("/documents", "PATCH", { did, numbering })}
                 onHandle={setHandle}
                 onPosition={onPosition}
+                references={
+                  <ReferencesSheet
+                    title={referencesTitle}
+                    style={style}
+                    entries={bibliography.entries}
+                    key={`${pageSetup.size}-${pageSetup.orientation}-${pageSetup.margin}`}
+                    pageSetup={pageSetup}
+                    numbering={state.documents[state.documents.length - 1]?.numbering ?? "arabic"}
+                    onOpenSource={(sid) =>
+                      open({ kind: "source", sid, highlight: marked?.sid === sid ? { start: marked.start, end: marked.end } : undefined })
+                    }
+                  />
+                }
                 onCite={() => {
                   setShowRight(true);
                   agent.current?.citeSelection();
@@ -288,15 +317,6 @@ export function Workspace({ projectId }: { projectId: string }) {
           )}
           {active?.kind === "source" && (
             <SourceViewer key={active.sid} projectId={projectId} sid={active.sid} highlight={active.highlight} onChanged={() => void refresh()} />
-          )}
-          {active?.kind === "references" && (
-            <ReferencesView
-              title={referencesTitle}
-              style={style}
-              entries={bibliography.entries}
-              uncited={state.sources.filter((s) => !citedSet.has(s.sid))}
-              onOpen={open}
-            />
           )}
           {active?.kind === "findings" && (
             <FindingsView findings={state.findings} documents={state.documents} sources={state.sources} onOpen={open} />
@@ -322,6 +342,7 @@ export function Workspace({ projectId }: { projectId: string }) {
             onChanged={() => void refresh()}
             onOpenSource={(sid, highlight) => open({ kind: "source", sid, highlight })}
             onOpenFindings={() => open({ kind: "findings" })}
+            onHide={() => setShowRight(false)}
           />
         </div>
       </div>

@@ -34,11 +34,12 @@ export type Tab =
   /** The whole document, scrolled to a chapter and optionally to one of its headings (by index). */
   | { kind: "doc"; did: string; heading?: number | null }
   | { kind: "source"; sid: string; highlight?: { start: number; end: number } }
-  | { kind: "references" }
+  /** The reference list at the end of the document, optionally at the entry of one source. */
+  | { kind: "references"; sid?: string }
   | { kind: "findings" };
 
 export const tabKey = (tab: Tab) =>
-  tab.kind === "doc" ? "doc" : tab.kind === "source" ? `src:${tab.sid}` : tab.kind;
+  tab.kind === "doc" || tab.kind === "references" ? "doc" : tab.kind === "source" ? `src:${tab.sid}` : tab.kind;
 
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
