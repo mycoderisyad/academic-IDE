@@ -1,36 +1,152 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Academic IDE
 
-## Getting Started
+A document editor for theses, papers and reports in which every source, the whole discussion and the whole draft stay in **one SubQ Savant context**. There is no retrieval step, no summarising and no "new chat": each request sends the complete project.
 
-First, run the development server:
+Built for the SubQ Contextmaxxing Competition. Model: `subq-savant-1.4` (4M-token window).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+This README also reports a pre-registered benchmark of the main claim. **The hypothesis was refuted**: on contradiction detection, one 3.86M-token request found fewer planted contradictions than a retrieval pipeline using the same model. The numbers and what they mean are in [Benchmark](#benchmark).
+
+## What it does
+
+- **Word-like editor.** Paginated pages (A4, Letter or Legal, margins, orientation), fonts, headings, lists, tables, images, formulas (LaTeX), page numbers per chapter, zoom.
+- **One project, three panels.** Chapters with their outline and the source list on the left, the document in the middle, the agents on the right.
+- **Sources.** Add a PDF, DOCX, TXT or MD file, or a link. Title, authors, year and DOI are extracted and can be edited.
+- **Four agents on the same context.**
+  - *Researcher* surveys all sources for a question.
+  - *Writer* proposes text with a citation after every sentence that relies on a source. You insert or discard it.
+  - *Citation* finds a supporting passage for a sentence you wrote, or says that no source supports it.
+  - *Reviewer* scans the whole project for contradictions: draft against sources, draft against earlier decisions, discussion against sources, chapter against chapter, source against source.
+- **Citations are evidence.** A citation stores the source and the quoted passage. Clicking it goes to the reference list, and from there to the source with the passage highlighted.
+- **Reference list.** Generated from the citations in APA 7, IEEE, Chicago author-date or Harvard. Changing the style updates every citation and the list.
+- **Templates.** Blank, thesis (skripsi), journal article, book, report.
+- **Export.** DOCX (sections, page numbers, equations, reference list) and PDF through the browser's print dialog.
+
+## How Savant is used
+
+Each request is built from one append-only ledger, in this order:
+
+```text
+[fixed instructions] [SOURCES s0001..sNNNN] [HISTORY: every chat turn and agent output] [DRAFT] [task of the agent]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Sources come first** and never change, so editing the draft leaves the largest part of the prompt identical. With the same `prompt_cache_key`, the second and third benchmark requests read 3,863,424 of 3,863,543 prompt tokens from cache.
+- **Agents are tasks, not separate contexts.** Every agent reads the same ledger and its output is appended to it, so the Writer sees what the Reviewer found and what you decided earlier.
+- **Nothing is trusted without a quote.** Findings and citations must carry a verbatim quote and the id of the block it comes from. The server looks the quote up in the stored text and drops what it cannot find.
+- **Token budget.** The characters-per-token ratio is calibrated from `usage.prompt_tokens` of real requests (about 4.2 on this corpus) and shown as a context meter.
+- **Streaming.** Savant closes a connection that is silent for about five minutes, and a near-4M request takes longer than that, so every request is read as a stream.
+- **Reasoning effort.** Reviewer and Citation use `high`. The Writer uses `low`: on a 45K-token project `high` took 237 s and `low` 28 to 103 s.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Measured on real requests (`bench/results/spike.json`, `bench/results/longctx-run*.json`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Request | Prompt tokens | Cached | Time |
+| --- | --- | --- | --- |
+| 1M tokens, first | 971,661 | 0 | 30 s |
+| 1M tokens, repeated | 971,661 | 971,648 | 12 s |
+| Contradiction scan, run 1 | 3,863,543 | 0 | 12 min |
+| Contradiction scan, run 2 | 3,863,543 | 3,863,424 | 12 min |
+| Contradiction scan, run 3 | 3,863,543 | 3,863,424 | 17 min |
 
-## Learn More
+The 1M rows use reasoning effort `low` and a short answer. The scans use `high` and return 36K to 57K output tokens, most of it reasoning.
 
-To learn more about Next.js, take a look at the following resources:
+## Benchmark
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Question.** In a project of about 3.9M tokens, does one Savant request find more cross-document contradictions than a retrieval pipeline with the same model?
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Hypothesis, fixed before any run.** Recall of the single request is at least 20 percentage points above a per-claim RAG baseline (chunks of about 1K tokens, BM25 top 20, under 32K tokens of context, generator Savant). Rejected if the difference is below 20 points or long-context recall is below 70%. Three runs per condition, no reruns after seeing results.
 
-## Deploy on Vercel
+**Corpus.** 453 open-access CC BY papers on vitamin D supplementation from Europe PMC, a synthetic discussion history (776 turns) and a five-chapter draft: 3,863,543 prompt tokens. 40 contradictions were planted, 10 of each type, plus 30 consistent control statements to count false alarms. The corpus was frozen and hashed before the first run.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Result: refuted.**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Condition | Found per run (of 40) | Mean recall | Controls wrongly flagged (of 30) | Quotes located | Requests per run |
+| --- | --- | --- | --- | --- | --- |
+| Savant, one request | 14, 21, 18 | **44.2%** | 0, 0, 0 | 66.3% | 1 |
+| RAG, generator Savant | 28, 28, 28 | **70.0%** | 3, 5, 2 | 98.5% | 954 |
+| RAG, generator Claude Sonnet 5.5 (exploratory, one run) | 29 | 72.5% | 1 | 99.7% | 954 |
+
+The difference is −25.8 points where +20 was required, and long-context recall is below 70%. Resampling the 40 plants gives a 95% interval of −40.0 to −10.8 points for the difference.
+
+Recall by type:
+
+| Type | Savant, one request | RAG, generator Savant |
+| --- | --- | --- |
+| Draft vs source | 40.0% | 90.0% |
+| Discussion vs source | 43.3% | 100.0% |
+| Draft vs discussion | 33.3% | 30.0% |
+| Draft vs draft | 60.0% | 60.0% |
+
+What the result says:
+
+- **Retrieval wins when the two passages share words.** A changed number in the draft retrieves the paper it came from, and a 20-chunk context makes the mismatch easy to see. This is where the single request lost.
+- **The single request finds what retrieval cannot reach.** Seven plants were found only by the long-context runs (p13, p21, p29, p30, p32, p37, p39). Six of them are method decisions that differ between chapters, or between the draft and the discussion, where the two passages have little wording in common.
+- **The single request raised no false alarm** on the 30 controls in any run. The RAG baseline flagged 2 to 5 per run.
+- **Cost.** One request of 3.9M prompt tokens against 954 requests and 16.4M prompt tokens per run.
+- **Part of the gap is bookkeeping.** A third of the single request's findings were discarded because a verbatim quote carried the id of a neighbouring block. Accepting such quotes for every condition gives 25, 26, 27 of 40 (65.0%) against 28, 28, 28. This number was computed after the results were seen, so it is exploratory and not part of the verdict.
+
+For a project of this size the two approaches are complementary: retrieval for checking numbers against sources, the full context for consistency of the document with itself and with earlier decisions.
+
+**Change made after the benchmark.** The Reviewer in the app now keeps a verbatim quote that was filed under the wrong chapter or discussion turn and files it under the right one (`relocate` in `src/lib/agents/reviewer.ts`). Replaying the saved benchmark outputs through it, without new requests, keeps 25 of the 31 findings that had been discarded. The benchmark scripts still use strict matching, so the table above is reproducible; it reflects commit `ea86a73`.
+
+Full per-plant table: [bench/results/summary.md](bench/results/summary.md). Protocol: [input/ideas/academic-ide-plan.md](input/ideas/academic-ide-plan.md). Every deviation from it: [knowledge/_meta/log.md](knowledge/_meta/log.md).
+
+### Limits of the benchmark
+
+- One topic, one corpus, 40 plants, three runs per condition.
+- The discussion history and the draft are synthetic, assembled from templates around passages of the real papers. The planted contradictions were written by Savant and checked by hand.
+- Some planted statements name a chapter other than the one they were placed in, which probably caused part of the wrong block ids.
+- In each RAG run 5 to 7 of 954 requests failed on the first attempt (reasoning used the whole `max_tokens`) and were completed by repeating the same request. `bench/results/attempts.jsonl` records this.
+- The Claude baseline differs from the long-context condition in both model and context, and was run once.
+- Precision on findings that are neither plants nor controls was not judged.
+
+## Run it
+
+Requirements: Node.js 22.5 or newer (the app uses `node:sqlite`) and a SubQ API key.
+
+```bash
+npm install
+cp .env.example .env.local   # then set SUBQ_API_KEY
+npm run dev
+```
+
+Open <http://localhost:3000>, create a project, add sources and start writing. Projects are stored in a local SQLite file under `data/`.
+
+```bash
+npm test          # unit tests
+npm run typecheck
+npm run lint
+```
+
+## Reproduce the benchmark
+
+The repository holds the manifest, the frozen history and draft, the ground truth and all run outputs. The full text of the papers is not committed; the first command downloads it from Europe PMC and the manifest hash verifies it.
+
+```bash
+# 1. Download the corpus (CC BY full text, about 20M characters)
+npx tsx scripts/acquire-corpus.ts --query '"vitamin D" AND supplementation' --target-chars 14400000
+
+# 2. Score the committed runs (no API calls)
+npx tsx bench/score.ts
+
+# 3. Or run the conditions yourself. A run file is never overwritten, so move bench/results aside first.
+npx tsx --env-file=.env.local bench/run-longctx.ts --run 1
+npx tsx --env-file=.env.local bench/run-rag.ts --generator savant --run 1
+```
+
+One long-context run is a single request of 12 to 17 minutes. One RAG run is 954 requests and takes one to two hours at nine concurrent requests. `bench/build.ts` creates a new frozen corpus with different plants; it refuses to overwrite the committed one.
+
+## Known limitations
+
+- Single user, local only: no accounts, no collaboration, no deployment setup.
+- Four citation styles from a small built-in formatter. Articles, books and web pages are formatted the same way.
+- The Researcher works on the sources already in the project; it does not search the web. Scite and Firecrawl adapters were planned and not built.
+- PDF export uses the browser's print dialog, so page breaks can differ slightly from the editor.
+- No find and replace, custom paper sizes, track changes or comments.
+- The token count is an estimate until a request returns real usage.
+
+## Built with
+
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, TipTap 3 with `tiptap-pagination-plus`, KaTeX, the OpenAI SDK pointed at `https://api.subq.ai/v1`, `docx`, `unpdf`, `mammoth`, SQLite.
+
+## Data and credits
+
+The benchmark papers are open-access articles under CC BY, obtained from [Europe PMC](https://europepmc.org/). `bench/corpus/manifest.json` lists every article with its PMC id, authors, DOI and licence. Quotes from these papers appear in the run outputs under `bench/results/`.
