@@ -1,0 +1,27 @@
+{
+ "condition": "rag-savant",
+ "model": "subq-savant-1.4",
+ "effort": "high",
+ "servedModels": [
+  "subq-savant-1.4"
+ ],
+ "run": 0,
+ "startedAt": "2026-12-16T10:00:38.047Z",
+ "frozenSha256": "069035f9428d187d0f014cc94bc4a2752fe5a966b26cdf115621b60dde66f7a0",
+ "chunkChars": 4000,
+ "topK": 20,
+ "claims": 954,
+ "requests": 3,
+ "failedRequests": 0,
+ "errors": [],
+ "failedClaims": [],
+ "usage": {
+  "promptTokens": 51886,
+  "completionTokens": 1824
+ },
+ "latencySeconds": 85,
+ "rawCount": 0,
+ "groundingRate": 1,
+ "findings": [],
+ "rejected": []
+}

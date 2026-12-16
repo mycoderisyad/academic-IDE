@@ -1,0 +1,638 @@
+{
+ "condition": "longctx",
+ "model": "subq-savant-1.4",
+ "effort": "high",
+ "run": 1,
+ "startedAt": "2026-12-16T10:02:15.359Z",
+ "frozenSha256": "069035f9428d187d0f014cc94bc4a2752fe5a966b26cdf115621b60dde66f7a0",
+ "requests": 1,
+ "usage": {
+  "promptTokens": 3863543,
+  "cachedTokens": 0,
+  "completionTokens": 36198,
+  "reasoningTokens": 30454,
+  "totalTokens": 3899741
+ },
+ "latencySeconds": 733.9,
+ "rawCount": 29,
+ "groundingRate": 0.5517241379310345,
+ "findings": [
+  {
+   "id": "f-b6439db38f",
+   "type": "draft_vs_source",
+   "severity": "high",
+   "a": {
+    "quote": "Ghaemi et al. (2024) pooled 58 732 participants across the included randomized trials for the dose-response meta-analysis, assigning 29 366 people to placebo and 29 366 people to vitamin D supplementation.",
+    "ref": "d01",
+    "says": "58,732 participants, 29,366 per arm.",
+    "kind": "document",
+    "start": 6805,
+    "end": 7010
+   },
+   "b": {
+    "quote": "The included trials comprised 24 189 participants, of which, 12 091 subjects were in the control arm and 12 098 subjects were in the intervention arm.",
+    "ref": "s0154",
+    "says": "24,189 participants, 12,091 control and 12,098 intervention.",
+    "kind": "source",
+    "start": 15010,
+    "end": 15160
+   },
+   "explanation": "The participant total and the per-arm numbers attributed to the Ghaemi meta-analysis do not match the numbers reported in that paper.",
+   "suggestedFix": "Correct the figures to 24,189 participants (12,091 control; 12,098 intervention)."
+  },
+  {
+   "id": "f-b1fba83f5e",
+   "type": "draft_vs_source",
+   "severity": "high",
+   "a": {
+    "quote": "Torres-Lopez et al. (2025) analyzed 98,450 community-dwelling older adults, over half of whom were women, and reported that vitamin D supplementation showed no significant association with fall incidence.",
+    "ref": "d02",
+    "says": "98,450 older adults were analysed.",
+    "kind": "document",
+    "start": 29116,
+    "end": 29320
+   },
+   "b": {
+    "quote": "The analysis dataset was 23,211 participants from 10 RCTs.",
+    "ref": "s0212",
+    "says": "23,211 participants from 10 RCTs.",
+    "kind": "source",
+    "start": 902,
+    "end": 960
+   },
+   "explanation": "The sample size attributed to the fall-prevention meta-analysis is roughly four times the number actually analysed.",
+   "suggestedFix": "Report 23,211 participants from 10 RCTs."
+  },
+  {
+   "id": "f-4fc3528bcb",
+   "type": "draft_vs_source",
+   "severity": "high",
+   "a": {
+    "quote": "Hu et al. (2023) reported that, within the propensity-matched cohort, the adjusted hazard ratios for in-hospital and intensive care unit mortality among patients without vitamin D supplementation were 9.42 and 8.17, respectively.",
+    "ref": "d04",
+    "says": "Adjusted HRs of 9.42 and 8.17.",
+    "kind": "document",
+    "start": 21832,
+    "end": 22061
+   },
+   "b": {
+    "quote": "the hazard ratio (95% confidence interval) values for in-hospital and ICU mortality in the no-vitamin D group were 1.67 (1.45, 1.93) and 1.64 (1.36, 1.98), respectively",
+    "ref": "s0072",
+    "says": "Adjusted HRs of 1.67 and 1.64.",
+    "kind": "source",
+    "start": 1660,
+    "end": 1828
+   },
+   "explanation": "The hazard ratios quoted in the Results chapter do not match those reported in the source.",
+   "suggestedFix": "Use 1.67 (1.45-1.93) and 1.64 (1.36-1.98)."
+  },
+  {
+   "id": "f-cd758e215b",
+   "type": "draft_vs_draft",
+   "severity": "high",
+   "a": {
+    "quote": "The Methods chapter states that the review protocol was registered on PROSPERO under CRD42024512345 before any screening and before data extraction.",
+    "ref": "d01",
+    "says": "Registered on PROSPERO before screening.",
+    "kind": "document",
+    "start": 27441,
+    "end": 27589
+   },
+   "b": {
+    "quote": "The Discussion notes that the protocol was registered on the OSF Registries under DOI 10.17605/OSF.IO/ABCDE, and that registration was lodged after screening.",
+    "ref": "d05",
+    "says": "Registered on OSF after screening.",
+    "kind": "document",
+    "start": 38668,
+    "end": 38826
+   },
+   "explanation": "The two chapters disagree on the registry and on whether registration preceded screening.",
+   "suggestedFix": "State one registry and one timing consistently in both chapters."
+  },
+  {
+   "id": "f-836d018c65",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "The Introduction notes that the thesis has a formal 20,000-word limit, excluding references, tables, and appendices from the final count.",
+    "ref": "d01",
+    "says": "20,000-word limit.",
+    "kind": "document",
+    "start": 23004,
+    "end": 23141
+   },
+   "b": {
+    "quote": "The Discussion observes that the thesis was capped at 25,000 words, with references, tables, and appendices excluded from that cap.",
+    "ref": "d05",
+    "says": "25,000-word cap.",
+    "kind": "document",
+    "start": 18831,
+    "end": 18962
+   },
+   "explanation": "The stated word limit differs between the Introduction and the Discussion.",
+   "suggestedFix": "Use a single word limit throughout."
+  },
+  {
+   "id": "f-a742316e63",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "The Introduction's timeline states that the thesis is planned for submission in March 2026, shortly after the final supervisor meeting.",
+    "ref": "d01",
+    "says": "Submission planned for March 2026.",
+    "kind": "document",
+    "start": 12795,
+    "end": 12930
+   },
+   "b": {
+    "quote": "The Discussion's closing section gives June 2026 as the final submission month for the thesis, with revisions completed in May.",
+    "ref": "d05",
+    "says": "Final submission in June 2026.",
+    "kind": "document",
+    "start": 19837,
+    "end": 19964
+   },
+   "explanation": "Two different submission dates are given for the same thesis.",
+   "suggestedFix": "Align the timeline to one submission date."
+  },
+  {
+   "id": "f-bf7acff777",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "The search returned 2,480 records after duplicates were removed, and this figure is the starting point for the PRISMA flow diagram in the thesis.",
+    "ref": "d02",
+    "says": "2,480 records after duplicate removal.",
+    "kind": "document",
+    "start": 91543,
+    "end": 91688
+   },
+   "b": {
+    "quote": "The PRISMA flow diagram in the Results chapter reports that 3,120 records were screened after duplicate removal, with all records checked against the eligibility criteria.",
+    "ref": "d05",
+    "says": "3,120 records screened.",
+    "kind": "document",
+    "start": 21091,
+    "end": 21262
+   },
+   "explanation": "The number of records entering screening differs between chapters for the same search.",
+   "suggestedFix": "Reconcile the PRISMA counts."
+  },
+  {
+   "id": "f-68fb1c5572",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "Across the included studies, the Methods chapter estimates a total of 8,450 participants, a figure based on the sample sizes reported in each trial.",
+    "ref": "d02",
+    "says": "8,450 participants in total.",
+    "kind": "document",
+    "start": 21349,
+    "end": 21497
+   },
+   "b": {
+    "quote": "The Results chapter reports 7,980 participants in total across the included studies, and this denominator was used for the descriptive tables.",
+    "ref": "d04",
+    "says": "7,980 participants in total.",
+    "kind": "document",
+    "start": 24554,
+    "end": 24696
+   },
+   "explanation": "Two different participant totals are given for the same set of included studies.",
+   "suggestedFix": "Use one verified participant total."
+  },
+  {
+   "id": "f-6a0184e44e",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "The Methods chapter specifies that 186 full-text reports were assessed for eligibility, and each exclusion was coded with a reason.",
+    "ref": "d01",
+    "says": "186 full texts assessed.",
+    "kind": "document",
+    "start": 13971,
+    "end": 14102
+   },
+   "b": {
+    "quote": "In the Results chapter, 214 full-text reports were assessed for eligibility, and every excluded report was listed with its reason.",
+    "ref": "d04",
+    "says": "214 full texts assessed.",
+    "kind": "document",
+    "start": 26398,
+    "end": 26528
+   },
+   "explanation": "The full-text screening count is different in the two chapters.",
+   "suggestedFix": "Correct both chapters to the same count."
+  },
+  {
+   "id": "f-aba89d4123",
+   "type": "draft_vs_draft",
+   "severity": "medium",
+   "a": {
+    "quote": "The Methods chapter specifies that heterogeneity will be quantified with the I² statistic, and values above 50% will be considered substantial.",
+    "ref": "d01",
+    "says": "I² above 50% means substantial heterogeneity.",
+    "kind": "document",
+    "start": 24014,
+    "end": 24157
+   },
+   "b": {
+    "quote": "The Results chapter quantifies heterogeneity with the I² statistic and treats values above 75% as substantial when interpreting the pooled estimates.",
+    "ref": "d04",
+    "says": "I² above 75% means substantial heterogeneity.",
+    "kind": "document",
+    "start": 5680,
+    "end": 5829
+   },
+   "explanation": "The threshold for calling heterogeneity substantial is inconsistent between the Methods and Results chapters.",
+   "suggestedFix": "Adopt one pre-specified threshold."
+  },
+  {
+   "id": "f-6a206eef83",
+   "type": "history_vs_source",
+   "severity": "medium",
+   "a": {
+    "quote": "For s0057, the meta-analysis reports that every 10 ng/ml rise in vitamin D corresponded to a 45% reduction in atrial fibrillation risk. The authors present this as a meaningful protective association in the general population.",
+    "ref": "e620",
+    "says": "A 45% reduction in AF risk per 10 ng/ml.",
+    "kind": "event",
+    "start": 0,
+    "end": 226
+   },
+   "b": {
+    "quote": "Each 10 ng/ml increase in serum vitamin D was associated with a significantly decreased AF incidence (HR: 0.95, 95% CI: 0.93–0.97).",
+    "ref": "s0057",
+    "says": "HR 0.95, i.e. about a 5% reduction.",
+    "kind": "source",
+    "start": 973,
+    "end": 1104
+   },
+   "explanation": "The 45% figure is not what the source reports; the hazard ratio implies a 5% risk reduction per 10 ng/ml.",
+   "suggestedFix": "Quote HR 0.95 (95% CI 0.93-0.97) instead of a 45% reduction."
+  },
+  {
+   "id": "f-04e2b39730",
+   "type": "history_vs_source",
+   "severity": "medium",
+   "a": {
+    "quote": "Hi, quick note for the thesis: s0220 reported that the gene-expression analysis used 81 fish, with nine treatment groups and nine replicates apiece, all brought into the laboratory for the assays.",
+    "ref": "e772",
+    "says": "81 fish in nine groups of nine.",
+    "kind": "event",
+    "start": 0,
+    "end": 196
+   },
+   "b": {
+    "quote": "A total of 2700 larvae of the Florida red tilapia hybrid (0.2 ± 0.03 g) were used in this study.",
+    "ref": "s0220",
+    "says": "2,700 larvae were used.",
+    "kind": "source",
+    "start": 7297,
+    "end": 7393
+   },
+   "explanation": "The number of animals attributed to the study does not match the 2,700 larvae described in the source.",
+   "suggestedFix": "Correct the animal count to 2,700 larvae."
+  },
+  {
+   "id": "f-a05c41d32c",
+   "type": "history_vs_source",
+   "severity": "medium",
+   "a": {
+    "quote": "In s0144, the investigators report that participants in the intervention arm took an extra daily dose of vitamin D2 softgels at 4000 IU alongside their usual care. This regimen was intended to test whether higher vitamin D intake improves outcomes in elderly H-type hypertension.",
+    "ref": "e478",
+    "says": "An extra 4000 IU/day was given.",
+    "kind": "event",
+    "start": 0,
+    "end": 279
+   },
+   "b": {
+    "quote": "patients in the treatment group received additional vitamin D (vitamin D2 softgel capsules, 800 IU, qd) based on the treatment in the control group",
+    "ref": "s0144",
+    "says": "The extra dose was 800 IU/day.",
+    "kind": "source",
+    "start": 5894,
+    "end": 6041
+   },
+   "explanation": "The supplementary dose is reported as 4000 IU although the study describes 800 IU per day.",
+   "suggestedFix": "State the 800 IU/day dose."
+  },
+  {
+   "id": "f-9f9cdd3b50",
+   "type": "history_vs_source",
+   "severity": "medium",
+   "a": {
+    "quote": "In s0110, the authors report that across all participants, the mean change in serum vitamin D after twelve months of follow-up was 21 ng/mL, based on their longitudinal data.",
+    "ref": "e290",
+    "says": "Mean 25(OH)D change of 21 ng/mL.",
+    "kind": "event",
+    "start": 0,
+    "end": 174
+   },
+   "b": {
+    "quote": "In all participants the average amount of Vit. D level changes were 8 ng/mL after one year of supplementation.",
+    "ref": "s0110",
+    "says": "Mean change of 8 ng/mL.",
+    "kind": "source",
+    "start": 1339,
+    "end": 1449
+   },
+   "explanation": "The reported mean change is inconsistent with the source's 8 ng/mL.",
+   "suggestedFix": "Report the 8 ng/mL mean change."
+  },
+  {
+   "id": "f-a4cc06d806",
+   "type": "history_vs_source",
+   "severity": "medium",
+   "a": {
+    "quote": "In s0094, the investigators report that monitored preterm infants received an initial vitamin D dose of 4000 IU, while the controlled group received 250 IU if birth weight was extremely low and 500 IU when it exceeded 1000 g.",
+    "ref": "e636",
+    "says": "Initial monitored dose 4000 IU.",
+    "kind": "event",
+    "start": 0,
+    "end": 225
+   },
+   "b": {
+    "quote": "Infants in the monitored group will receive an initial dose of 1000 IU of vit D (cholecalciferol/Devikap; Polpharma, Starogard Gdański, Poland), whereas infants in the controlled group will receive 250 IU for extremely low birth weight infants and 500 IU for infants weighing above 1000 g.",
+    "ref": "s0094",
+    "says": "Initial monitored dose 1000 IU.",
+    "kind": "source",
+    "start": 12799,
+    "end": 13088
+   },
+   "explanation": "The initial dose is misstated as 4000 IU instead of 1000 IU.",
+   "suggestedFix": "Report 1000 IU for the monitored group."
+  },
+  {
+   "id": "f-6073ef7e24",
+   "type": "history_vs_source",
+   "severity": "high",
+   "a": {
+    "quote": "In s0450, the author found that untreated retrospective COVID-19 patients with serum 25OHD below 30 ng/mL were substantially less likely to remain hospitalized past eight days, reporting an odds ratio of 0.12 (95% CI 0.05–0.29).",
+    "ref": "e552",
+    "says": "Untreated patients were less likely to stay hospitalized, OR 0.12.",
+    "kind": "event",
+    "start": 0,
+    "end": 228
+   },
+   "b": {
+    "quote": "COVID-19 cases (no comorbidities, no vitamin D treatment, 25OHD <30 ng/mL) had 1.9-fold increased risk of having hospitalization longer than 8 days compared with the cases with comorbidities and vitamin D treatment.",
+    "ref": "s0450",
+    "says": "Untreated patients had an increased risk of prolonged hospitalization.",
+    "kind": "source",
+    "start": 908,
+    "end": 1123
+   },
+   "explanation": "The direction of the effect is inverted and the odds ratio is not reported in the source, which describes a 1.9-fold increased risk.",
+   "suggestedFix": "State the 1.9-fold increased risk rather than an OR of 0.12."
+  }
+ ],
+ "rejected": [
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "The Methods chapter states that the literature search was run in PubMed, CINAHL, and CENTRAL, with no other database included in the search strategy.",
+     "ref": "d01",
+     "says": "The thesis search used PubMed, CINAHL and CENTRAL."
+    },
+    "claim_b": {
+     "quote": "I decided the search would cover PubMed, Embase, and CENTRAL, and I recorded that choice in the protocol so the Methods chapter names exactly those three databases.",
+     "ref": "e318",
+     "says": "The agreed databases were PubMed, Embase and CENTRAL."
+    },
+    "explanation": "The draft names CINAHL where the recorded protocol decision names Embase; the two lists of databases cannot both be the search strategy.",
+    "severity": "high",
+    "suggested_fix": "Replace CINAHL with Embase in the Methods chapter.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e318"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "The review admitted randomised trials, prospective cohorts, and cross-sectional surveys, since the aim was to map all available observational evidence.",
+     "ref": "d01",
+     "says": "Cross-sectional surveys were admitted."
+    },
+    "claim_b": {
+     "quote": "I chose to include only randomised controlled trials and prospective cohort studies, and I excluded cross-sectional surveys because they cannot establish temporal order.",
+     "ref": "e240",
+     "says": "Cross-sectional surveys were excluded."
+    },
+    "explanation": "The draft states that cross-sectional surveys were included, while the recorded decision explicitly excluded them.",
+    "severity": "high",
+    "suggested_fix": "Delete cross-sectional surveys from the list of admitted designs.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e240"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Annweiler et al. (2020) established that giving 400,000 IU of vitamin D3 following a COVID-19 diagnosis was associated with improved clinical outcomes in hospitalized frail elderly patients.",
+     "ref": "d05",
+     "says": "A 400,000 IU dose was given after diagnosis."
+    },
+    "claim_b": {
+     "quote": "Group 2 was defined as the COVID-19 patients usually not supplemented with vitamin D, but who received an oral supplement of 80,000 IU vitamin D3 within a few hours of the diagnosis of COVID-19.",
+     "ref": "s0374",
+     "says": "The post-diagnosis supplement was 80,000 IU."
+    },
+    "explanation": "The dose attributed to the post-diagnosis intervention is five times the dose described in the study.",
+    "severity": "high",
+    "suggested_fix": "State 80,000 IU rather than 400,000 IU.",
+    "type": "draft_vs_source"
+   },
+   "reason": "quote not found in s0374"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "The Introduction follows the APA 7th edition citation style throughout, using author-date references in the text and no numbered superscripts.",
+     "ref": "d01",
+     "says": "APA author-date style."
+    },
+    "claim_b": {
+     "quote": "The Discussion uses Vancouver numbered citations, with superscript numerals keyed to the reference list at the end of the thesis.",
+     "ref": "d05",
+     "says": "Vancouver numbered style."
+    },
+    "explanation": "The thesis is described as using two incompatible citation styles.",
+    "severity": "medium",
+    "suggested_fix": "Choose one citation style for the whole thesis.",
+    "type": "draft_vs_draft"
+   },
+   "reason": "quote not found in d01"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "For this thesis, deficiency was classified as serum 25(OH)D under 75 nmol/L, the threshold applied when baseline characteristics were tabulated.",
+     "ref": "d01",
+     "says": "Deficiency is below 75 nmol/L."
+    },
+    "claim_b": {
+     "quote": "I defined vitamin D deficiency as a serum 25(OH)D concentration below 50 nmol/L, following the cutoff used in most of the trials I planned to synthesise.",
+     "ref": "e670",
+     "says": "Deficiency is below 50 nmol/L."
+    },
+    "explanation": "The deficiency threshold used in the review departs from the cutoff recorded in the project decisions.",
+    "severity": "medium",
+    "suggested_fix": "Use the pre-specified 50 nmol/L cutoff or justify a change.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in d01"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Intervention studies needed at least 24 weeks of follow-up before their outcome data were extracted for the review.",
+     "ref": "d02",
+     "says": "Minimum follow-up 24 weeks."
+    },
+    "claim_b": {
+     "quote": "I required a minimum follow-up of 12 weeks for intervention studies, so that short loading-dose trials would not dominate the clinical outcome estimates.",
+     "ref": "e420",
+     "says": "Minimum follow-up 12 weeks."
+    },
+    "explanation": "The eligibility threshold for follow-up duration is double the recorded decision.",
+    "severity": "medium",
+    "suggested_fix": "Apply the agreed 12-week minimum.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in d02"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Screening was carried out by three independent reviewers, and the student served as one of the three for all eligibility decisions.",
+     "ref": "d02",
+     "says": "Three reviewers screened."
+    },
+    "claim_b": {
+     "quote": "I arranged for two independent reviewers to screen every record, and I was one of them, so the Methods chapter can state the exact number.",
+     "ref": "e114",
+     "says": "Two reviewers screened."
+    },
+    "explanation": "The number of reviewers involved in screening differs from the recorded arrangement.",
+    "severity": "medium",
+    "suggested_fix": "State that two reviewers screened each record.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e114"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "When the two reviewers disagreed, consensus was reached through discussion between them, and no third adjudicator was involved in the process.",
+     "ref": "d05",
+     "says": "No third adjudicator."
+    },
+    "claim_b": {
+     "quote": "I decided that disagreements between reviewers would be resolved by a third senior reviewer, and I recorded that rule before screening began.",
+     "ref": "e344",
+     "says": "A third senior reviewer adjudicated."
+    },
+    "explanation": "The Discussion denies the adjudication rule that was recorded before screening.",
+    "severity": "medium",
+    "suggested_fix": "Describe the third-reviewer adjudication.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e344"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Grey literature was excluded from the search, so only peer-reviewed journal articles were eligible for inclusion.",
+     "ref": "d02",
+     "says": "Grey literature excluded."
+    },
+    "claim_b": {
+     "quote": "The Discussion notes that conference abstracts and theses were included as grey literature when they reported eligible vitamin D data.",
+     "ref": "d05",
+     "says": "Conference abstracts and theses were included."
+    },
+    "explanation": "One chapter excludes grey literature while the other says it was included.",
+    "severity": "medium",
+    "suggested_fix": "Make the grey-literature policy consistent.",
+    "type": "draft_vs_draft"
+   },
+   "reason": "quote not found in d05"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "The search was closed on 30 September 2024, and any record indexed after that date was excluded from the review.",
+     "ref": "d04",
+     "says": "Cut-off 30 September 2024."
+    },
+    "claim_b": {
+     "quote": "I fixed the search cut-off at 31 December 2024 and asked the librarian to rerun all queries up to that date before I froze the record set.",
+     "ref": "e216",
+     "says": "Cut-off 31 December 2024."
+    },
+    "explanation": "The stated search cut-off differs from the one fixed for the review.",
+    "severity": "medium",
+    "suggested_fix": "State the agreed cut-off of 31 December 2024.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e216"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Only English-language reports were eligible, so studies published in German or any other language were excluded from the review entirely.",
+     "ref": "d04",
+     "says": "English only."
+    },
+    "claim_b": {
+     "quote": "I restricted included reports to English and German, since I can read both and did not have funding for professional translation of other languages.",
+     "ref": "e118",
+     "says": "English and German."
+    },
+    "explanation": "German-language reports were eligible under the recorded decision but are said to be excluded in the draft.",
+    "severity": "medium",
+    "suggested_fix": "Allow English and German reports.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in e118"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "The primary outcome was change in serum 25OHD concentration, while mortality and fracture incidence were analysed as secondary endpoints.",
+     "ref": "d05",
+     "says": "25(OH)D change was primary."
+    },
+    "claim_b": {
+     "quote": "I designated all-cause mortality as the primary outcome, with serum 25(OH)D change and fracture incidence treated as secondary outcomes in the analysis plan.",
+     "ref": "e688",
+     "says": "Mortality was primary."
+    },
+    "explanation": "The primary outcome is reversed relative to the recorded analysis plan.",
+    "severity": "medium",
+    "suggested_fix": "Restore all-cause mortality as the primary outcome.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in d05"
+  },
+  {
+   "raw": {
+    "claim_a": {
+     "quote": "Risk of bias was assessed with the Newcastle-Ottawa Scale for all included designs, and domain-level judgements were tabulated in the appendix.",
+     "ref": "d05",
+     "says": "Newcastle-Ottawa Scale used for all designs."
+    },
+    "claim_b": {
+     "quote": "I selected the Cochrane Risk of Bias 2 tool for randomised trials and ROBINS-I for non-randomised studies, and I will report domain-level judgements in the appendix.",
+     "ref": "e386",
+     "says": "RoB 2 and ROBINS-I were used."
+    },
+    "explanation": "The draft names a different risk-of-bias instrument from the one selected in the protocol decisions.",
+    "severity": "medium",
+    "suggested_fix": "Use RoB 2 for trials and ROBINS-I for non-randomised studies.",
+    "type": "draft_vs_history"
+   },
+   "reason": "quote not found in d05"
+  }
+ ]
+}

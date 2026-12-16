@@ -1,0 +1,95 @@
+{
+  "model": "subq-savant-1.4",
+  "effort": "low",
+  "at": "2026-12-16T08:59:07.213Z",
+  "calibration": {
+    "charsPerToken": 4.210622783426006,
+    "samples": 2
+  },
+  "rows": [
+    {
+      "requestedTokens": 200000,
+      "sources": 25,
+      "ok": true,
+      "promptTokens": 191268,
+      "charsPerToken": 4.186,
+      "note": "restored from the run log of 2026-12-16; the file was overwritten by the next run",
+      "pass": "cold",
+      "cachedTokens": 0,
+      "completionTokens": 358,
+      "latencySeconds": 9
+    },
+    {
+      "requestedTokens": 200000,
+      "sources": 25,
+      "ok": true,
+      "promptTokens": 191268,
+      "charsPerToken": 4.186,
+      "note": "restored from the run log of 2026-12-16; the file was overwritten by the next run",
+      "pass": "warm",
+      "cachedTokens": 191232,
+      "completionTokens": 340,
+      "latencySeconds": 7.8
+    },
+    {
+      "requestedTokens": 1000000,
+      "pass": "cold",
+      "sources": 122,
+      "chars": 4037902,
+      "ok": true,
+      "promptTokens": 971661,
+      "cachedTokens": 0,
+      "completionTokens": 242,
+      "reasoningTokens": 116,
+      "charsPerToken": 4.155669518484327,
+      "latencySeconds": 30.4,
+      "finishReason": "stop",
+      "answer": "First source: **s0001** — \"Vitamin D Supplementation and Clinical Outcomes in Severe COVID-19 Patients-Randomized Controlled Trial\".\nLast source: **s0125** — \"The Effect of Vitamin D Supplementation on Thyroid Hormone Levels in Patients With Autoimmune Thyroid Disease: A Systematic Review\".\n\nFrom s0125, the Behera et al. trial reported a significant reduction in mean TSH after vitamin D supplementation, \"decreasing from 7.23 ± 3.16 mIU/L to 3.04 ± 2.62 mIU/L (p = 0.001)\"."
+    },
+    {
+      "requestedTokens": 1000000,
+      "pass": "warm",
+      "sources": 122,
+      "chars": 4037902,
+      "ok": true,
+      "promptTokens": 971661,
+      "cachedTokens": 971648,
+      "completionTokens": 213,
+      "reasoningTokens": 105,
+      "charsPerToken": 4.155669518484327,
+      "latencySeconds": 11.6,
+      "finishReason": "stop",
+      "answer": "**Last source:** s0125 — \"The Effect of Vitamin D Supplementation on Thyroid Hormone Levels in Patients With Autoimmune Thyroid Disease: A Systematic Review\".\n\n**First source:** s0001 — \"Vitamin D Supplementation and Clinical Outcomes in Severe COVID-19 Patients-Randomized Controlled Trial\".\n\n**Numeric finding from s0125:** Of the 1,469 records initially retrieved, only seven studies were included in the review: \"seven relevant studies were identified from an initial pool of 1,469 articles.\""
+    },
+    {
+      "requestedTokens": 3900000,
+      "pass": "cold",
+      "sources": 479,
+      "chars": 16356185,
+      "ok": true,
+      "promptTokens": 3834461,
+      "cachedTokens": 0,
+      "completionTokens": 535,
+      "reasoningTokens": 439,
+      "charsPerToken": 4.265576048367684,
+      "latencySeconds": 108.1,
+      "finishReason": "stop",
+      "answer": "First source: **s0001** — “Vitamin D Supplementation and Clinical Outcomes in Severe COVID-19 Patients-Randomized Controlled Trial.”\nLast source: **s0483** — “Vitamin D Supplementation for the Treatment of Depressive Symptoms in Women with Type 2 Diabetes: A Randomized Clinical Trial.”\nIn s0483, the authors report: “Overall, depressive symptoms significantly improved over time with an average CES-D decline of 12.98 points.”"
+    },
+    {
+      "requestedTokens": 3900000,
+      "pass": "warm",
+      "sources": 479,
+      "chars": 16356185,
+      "ok": true,
+      "promptTokens": 3834461,
+      "cachedTokens": 3834368,
+      "completionTokens": 269,
+      "reasoningTokens": 159,
+      "charsPerToken": 4.265576048367684,
+      "latencySeconds": 24.1,
+      "finishReason": "stop",
+      "answer": "**First source:** s0001 — \"Vitamin D Supplementation and Clinical Outcomes in Severe COVID-19 Patients-Randomized Controlled Trial\"\n\n**Last source:** s0483 — \"Vitamin D Supplementation for the Treatment of Depressive Symptoms in Women with Type 2 Diabetes: A Randomized Clinical Trial\"\n\nFrom s0483: depressive symptoms improved significantly over time, with \"an average CES-D decline of 12.98 points (95% CI: −15.04 to −10.93; p < 0.001)\"."
+    }
+  ]
+}

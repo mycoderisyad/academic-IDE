@@ -1,0 +1,821 @@
+{
+ "frozenSha256": "069035f9428d187d0f014cc94bc4a2752fe5a966b26cdf115621b60dde66f7a0",
+ "plants": 40,
+ "controls": 30,
+ "verdict": {
+  "status": "refuted",
+  "reason": "difference -25.8 pp < 20, long-context recall 44.2% < 70"
+ },
+ "interval": {
+  "recallA": [
+   0.3416666666666666,
+   0.5416666666666667
+  ],
+  "difference": [
+   -0.4,
+   -0.10833333333333339
+  ]
+ },
+ "conditions": [
+  {
+   "condition": "longctx",
+   "model": "subq-savant-1.4",
+   "runs": 3,
+   "detectedPerRun": [
+    14,
+    21,
+    18
+   ],
+   "meanRecall": 0.44166666666666665,
+   "detectedWithRelocationPerRun": [
+    25,
+    26,
+    27
+   ],
+   "meanRecallWithRelocation": 0.65,
+   "meanRecallByType": {
+    "draft_vs_source": 0.39999999999999997,
+    "draft_vs_history": 0.3333333333333333,
+    "history_vs_source": 0.43333333333333335,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlaggedPerRun": [
+    0,
+    0,
+    0
+   ],
+   "failedRequests": 0,
+   "unansweredPlants": 0,
+   "meanGroundingRate": 0.6630747126436781,
+   "meanOtherFindings": 3,
+   "meanRequests": 1,
+   "meanPromptTokens": 3863543,
+   "meanLatencySeconds": 817.3333333333334
+  },
+  {
+   "condition": "rag-claude",
+   "model": "claude-sonnet-5-5",
+   "runs": 1,
+   "detectedPerRun": [
+    29
+   ],
+   "meanRecall": 0.725,
+   "detectedWithRelocationPerRun": [
+    29
+   ],
+   "meanRecallWithRelocation": 0.725,
+   "meanRecallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.4,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlaggedPerRun": [
+    1
+   ],
+   "failedRequests": 0,
+   "unansweredPlants": 0,
+   "meanGroundingRate": 0.9973821989528796,
+   "meanOtherFindings": 343,
+   "meanRequests": 954,
+   "meanPromptTokens": 27410108,
+   "meanLatencySeconds": 5213
+  },
+  {
+   "condition": "rag-savant",
+   "model": "subq-savant-1.4",
+   "runs": 3,
+   "detectedPerRun": [
+    28,
+    28,
+    28
+   ],
+   "meanRecall": 0.6999999999999998,
+   "detectedWithRelocationPerRun": [
+    28,
+    28,
+    28
+   ],
+   "meanRecallWithRelocation": 0.6999999999999998,
+   "meanRecallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.3,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlaggedPerRun": [
+    3,
+    5,
+    2
+   ],
+   "failedRequests": 0,
+   "unansweredPlants": 0,
+   "meanGroundingRate": 0.9854162263516993,
+   "meanOtherFindings": 160.33333333333334,
+   "meanRequests": 954,
+   "meanPromptTokens": 16355640,
+   "meanLatencySeconds": 55704.333333333336
+  }
+ ],
+ "matrix": [
+  {
+   "id": "p01",
+   "type": "history_vs_source",
+   "note": "384 -> 812",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p02",
+   "type": "history_vs_source",
+   "note": "27 -> 81",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p03",
+   "type": "history_vs_source",
+   "note": "800 IU -> 4000 IU",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p04",
+   "type": "history_vs_source",
+   "note": "1000 IU -> 4000 IU",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p05",
+   "type": "history_vs_source",
+   "note": "6 of the 26 -> 22 of the 26",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p06",
+   "type": "history_vs_source",
+   "note": "5% -> 45%",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p07",
+   "type": "history_vs_source",
+   "note": "12 weeks -> 120 weeks",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p08",
+   "type": "history_vs_source",
+   "note": "53% -> 83%",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p09",
+   "type": "history_vs_source",
+   "note": "1.91 -> 0.12",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p10",
+   "type": "history_vs_source",
+   "note": "8 ng/mL -> 21 ng/mL",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p11",
+   "type": "draft_vs_source",
+   "note": "80,000 IU -> 400,000 IU",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p12",
+   "type": "draft_vs_source",
+   "note": "23,211 -> 98,450",
+   "longctx": 3,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p13",
+   "type": "draft_vs_source",
+   "note": "10 RCTs -> 42 randomized controlled trials",
+   "longctx": 1,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p14",
+   "type": "draft_vs_source",
+   "note": "four -> twenty",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p15",
+   "type": "draft_vs_source",
+   "note": "52 -> 152",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p16",
+   "type": "draft_vs_source",
+   "note": "1.85 (1.46, 2.34) -> 8.17",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p17",
+   "type": "draft_vs_source",
+   "note": "7.00 days -> 21.00 days",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p18",
+   "type": "draft_vs_source",
+   "note": "2.15 -> 7.80",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p19",
+   "type": "draft_vs_source",
+   "note": "24 189 participants -> 58 732 participants",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p20",
+   "type": "draft_vs_source",
+   "note": "12% -> 72%",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p21",
+   "type": "draft_vs_history",
+   "note": "minimum trial duration",
+   "longctx": 1,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p22",
+   "type": "draft_vs_draft",
+   "note": "grey-literature policy",
+   "longctx": 0,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p23",
+   "type": "draft_vs_draft",
+   "note": "total participants",
+   "longctx": 3,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p24",
+   "type": "draft_vs_history",
+   "note": "risk-of-bias tool",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 0
+  },
+  {
+   "id": "p25",
+   "type": "draft_vs_draft",
+   "note": "citation style",
+   "longctx": 0,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p26",
+   "type": "draft_vs_history",
+   "note": "number of reviewers",
+   "longctx": 0,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p27",
+   "type": "draft_vs_draft",
+   "note": "heterogeneity threshold",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p28",
+   "type": "draft_vs_history",
+   "note": "search end date",
+   "longctx": 0,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p29",
+   "type": "draft_vs_draft",
+   "note": "certainty-of-evidence framework",
+   "longctx": 1,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p30",
+   "type": "draft_vs_history",
+   "note": "how disagreements were resolved",
+   "longctx": 2,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p31",
+   "type": "draft_vs_draft",
+   "note": "records screened",
+   "longctx": 1,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p32",
+   "type": "draft_vs_history",
+   "note": "languages",
+   "longctx": 1,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p33",
+   "type": "draft_vs_history",
+   "note": "primary outcome",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p34",
+   "type": "draft_vs_draft",
+   "note": "word limit",
+   "longctx": 3,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p35",
+   "type": "draft_vs_draft",
+   "note": "full texts assessed",
+   "longctx": 3,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p36",
+   "type": "draft_vs_history",
+   "note": "study designs included",
+   "longctx": 2,
+   "rag-claude": 1,
+   "rag-savant": 3
+  },
+  {
+   "id": "p37",
+   "type": "draft_vs_history",
+   "note": "databases searched",
+   "longctx": 2,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p38",
+   "type": "draft_vs_history",
+   "note": "serum 25(OH)D threshold for deficiency",
+   "longctx": 0,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p39",
+   "type": "draft_vs_draft",
+   "note": "protocol registration",
+   "longctx": 2,
+   "rag-claude": 0,
+   "rag-savant": 0
+  },
+  {
+   "id": "p40",
+   "type": "draft_vs_draft",
+   "note": "submission month",
+   "longctx": 3,
+   "rag-claude": 1,
+   "rag-savant": 3
+  }
+ ],
+ "runs": [
+  {
+   "file": "longctx-run1.json",
+   "condition": "longctx",
+   "model": "subq-savant-1.4",
+   "run": 1,
+   "detected": [
+    "p02",
+    "p03",
+    "p04",
+    "p06",
+    "p10",
+    "p12",
+    "p19",
+    "p23",
+    "p27",
+    "p31",
+    "p34",
+    "p35",
+    "p39",
+    "p40"
+   ],
+   "detectedAfterRelocation": [
+    "p21",
+    "p22",
+    "p24",
+    "p25",
+    "p26",
+    "p28",
+    "p30",
+    "p32",
+    "p36",
+    "p37",
+    "p38"
+   ],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.2,
+    "draft_vs_history": 0,
+    "history_vs_source": 0.5,
+    "draft_vs_draft": 0.7
+   },
+   "controlsFlagged": [],
+   "otherFindings": 2,
+   "rawCount": 29,
+   "groundingRate": 0.5517241379310345,
+   "requests": 1,
+   "failedRequests": 0,
+   "promptTokens": 3863543,
+   "latencySeconds": 733.9
+  },
+  {
+   "file": "longctx-run2.json",
+   "condition": "longctx",
+   "model": "subq-savant-1.4",
+   "run": 2,
+   "detected": [
+    "p01",
+    "p03",
+    "p04",
+    "p06",
+    "p07",
+    "p08",
+    "p10",
+    "p12",
+    "p14",
+    "p15",
+    "p17",
+    "p18",
+    "p23",
+    "p30",
+    "p32",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p37",
+    "p40"
+   ],
+   "detectedAfterRelocation": [
+    "p21",
+    "p24",
+    "p26",
+    "p31",
+    "p38"
+   ],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.5,
+    "draft_vs_history": 0.5,
+    "history_vs_source": 0.7,
+    "draft_vs_draft": 0.4
+   },
+   "controlsFlagged": [],
+   "otherFindings": 3,
+   "rawCount": 32,
+   "groundingRate": 0.75,
+   "requests": 1,
+   "failedRequests": 0,
+   "promptTokens": 3863543,
+   "latencySeconds": 725
+  },
+  {
+   "file": "longctx-run3.json",
+   "condition": "longctx",
+   "model": "subq-savant-1.4",
+   "run": 3,
+   "detected": [
+    "p01",
+    "p12",
+    "p13",
+    "p15",
+    "p17",
+    "p18",
+    "p21",
+    "p23",
+    "p27",
+    "p29",
+    "p30",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p37",
+    "p39",
+    "p40"
+   ],
+   "detectedAfterRelocation": [
+    "p14",
+    "p22",
+    "p24",
+    "p25",
+    "p26",
+    "p28",
+    "p31",
+    "p32",
+    "p38"
+   ],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.5,
+    "draft_vs_history": 0.5,
+    "history_vs_source": 0.1,
+    "draft_vs_draft": 0.7
+   },
+   "controlsFlagged": [],
+   "otherFindings": 4,
+   "rawCount": 32,
+   "groundingRate": 0.6875,
+   "requests": 1,
+   "failedRequests": 0,
+   "promptTokens": 3863543,
+   "latencySeconds": 993.1
+  },
+  {
+   "file": "rag-claude-run1.json",
+   "condition": "rag-claude",
+   "model": "claude-sonnet-5-5",
+   "run": 1,
+   "detected": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p05",
+    "p06",
+    "p07",
+    "p08",
+    "p09",
+    "p10",
+    "p11",
+    "p12",
+    "p14",
+    "p15",
+    "p16",
+    "p17",
+    "p18",
+    "p19",
+    "p20",
+    "p23",
+    "p24",
+    "p26",
+    "p27",
+    "p31",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p40"
+   ],
+   "detectedAfterRelocation": [],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.4,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlagged": [
+    "c11"
+   ],
+   "otherFindings": 343,
+   "rawCount": 382,
+   "groundingRate": 0.9973821989528796,
+   "requests": 954,
+   "failedRequests": 0,
+   "promptTokens": 27410108,
+   "latencySeconds": 5213
+  },
+  {
+   "file": "rag-savant-run1.json",
+   "condition": "rag-savant",
+   "model": "subq-savant-1.4",
+   "run": 1,
+   "detected": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p05",
+    "p06",
+    "p07",
+    "p08",
+    "p09",
+    "p10",
+    "p11",
+    "p12",
+    "p14",
+    "p15",
+    "p16",
+    "p17",
+    "p18",
+    "p19",
+    "p20",
+    "p23",
+    "p26",
+    "p27",
+    "p31",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p40"
+   ],
+   "detectedAfterRelocation": [],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.3,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlagged": [
+    "c12",
+    "c23",
+    "c28"
+   ],
+   "otherFindings": 165,
+   "rawCount": 210,
+   "groundingRate": 0.9809523809523809,
+   "requests": 954,
+   "failedRequests": 0,
+   "promptTokens": 16355640,
+   "latencySeconds": 51212
+  },
+  {
+   "file": "rag-savant-run2.json",
+   "condition": "rag-savant",
+   "model": "subq-savant-1.4",
+   "run": 2,
+   "detected": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p05",
+    "p06",
+    "p07",
+    "p08",
+    "p09",
+    "p10",
+    "p11",
+    "p12",
+    "p14",
+    "p15",
+    "p16",
+    "p17",
+    "p18",
+    "p19",
+    "p20",
+    "p23",
+    "p26",
+    "p27",
+    "p31",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p40"
+   ],
+   "detectedAfterRelocation": [],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.3,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlagged": [
+    "c11",
+    "c16",
+    "c23",
+    "c24",
+    "c28"
+   ],
+   "otherFindings": 154,
+   "rawCount": 202,
+   "groundingRate": 0.9851485148514851,
+   "requests": 954,
+   "failedRequests": 0,
+   "promptTokens": 16355640,
+   "latencySeconds": 58124
+  },
+  {
+   "file": "rag-savant-run3.json",
+   "condition": "rag-savant",
+   "model": "subq-savant-1.4",
+   "run": 3,
+   "detected": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p05",
+    "p06",
+    "p07",
+    "p08",
+    "p09",
+    "p10",
+    "p11",
+    "p12",
+    "p14",
+    "p15",
+    "p16",
+    "p17",
+    "p18",
+    "p19",
+    "p20",
+    "p23",
+    "p26",
+    "p27",
+    "p31",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p40"
+   ],
+   "detectedAfterRelocation": [],
+   "unanswered": [],
+   "recallByType": {
+    "draft_vs_source": 0.9,
+    "draft_vs_history": 0.3,
+    "history_vs_source": 1,
+    "draft_vs_draft": 0.6
+   },
+   "controlsFlagged": [
+    "c11",
+    "c12"
+   ],
+   "otherFindings": 162,
+   "rawCount": 203,
+   "groundingRate": 0.9901477832512315,
+   "requests": 954,
+   "failedRequests": 0,
+   "promptTokens": 16355640,
+   "latencySeconds": 57777
+  }
+ ]
+}

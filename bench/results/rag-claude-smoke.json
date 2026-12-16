@@ -1,0 +1,27 @@
+{
+ "condition": "rag-claude",
+ "model": "claude-sonnet-5-5",
+ "effort": "high",
+ "servedModels": [
+  "claude-sonnet-5-5"
+ ],
+ "run": 0,
+ "startedAt": "2026-12-16T10:01:48.398Z",
+ "frozenSha256": "069035f9428d187d0f014cc94bc4a2752fe5a966b26cdf115621b60dde66f7a0",
+ "chunkChars": 4000,
+ "topK": 20,
+ "claims": 954,
+ "requests": 3,
+ "failedRequests": 0,
+ "errors": [],
+ "failedClaims": [],
+ "usage": {
+  "promptTokens": 87450,
+  "completionTokens": 767
+ },
+ "latencySeconds": 15,
+ "rawCount": 0,
+ "groundingRate": 1,
+ "findings": [],
+ "rejected": []
+}
