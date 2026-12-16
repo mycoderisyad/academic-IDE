@@ -61,6 +61,17 @@ export interface GroundingResult {
   rejected: RejectedFinding[];
   /** Share of returned findings whose two quotes were both located. */
   groundingRate: number;
+  /** Findings kept only because a quote was found under another block id than the one named. */
+  relocated: number;
+}
+
+export interface GroundingOptions {
+  /**
+   * A verbatim quote filed under the wrong history turn or chapter is moved to
+   * the block that holds it instead of being discarded. Off by default: the
+   * pre-registered benchmark was run with strict grounding.
+   */
+  relocate?: boolean;
 }
 
 export function parseFindings(content: string): RawFinding[] {
@@ -70,28 +81,33 @@ export function parseFindings(content: string): RawFinding[] {
 }
 
 /** Keep only findings whose two quotes exist verbatim where they claim to be. */
-export function groundFindings(ledger: Ledger, raw: RawFinding[]): GroundingResult {
+export function groundFindings(ledger: Ledger, raw: RawFinding[], options: GroundingOptions = {}): GroundingResult {
   const index = new QuoteIndex(ledger);
   const findings: Finding[] = [];
   const rejected: RejectedFinding[] = [];
   const seen = new Set<string>();
+  let relocated = 0;
   for (const item of raw) {
     if (!CONTRADICTION_TYPES.includes(item.type)) {
       rejected.push({ raw: item, reason: `unknown type ${String(item.type)}` });
       continue;
     }
     const sides = [item.claim_a, item.claim_b];
-    const unknown = sides.find((c) => !c || !refKind(c.ref) || index.textOf(c.ref) === null);
+    const place = (c: RawFinding["claim_a"]) => (options.relocate ? index.locate(c) : index.ground(c));
+    const unknown = sides.find(
+      (c) => !c || ((!refKind(c.ref) || index.textOf(c.ref) === null) && !(options.relocate && c.quote && place(c))),
+    );
     if (unknown || !item.claim_a || !item.claim_b) {
       rejected.push({ raw: item, reason: `unknown ref ${unknown?.ref ?? "(missing)"}` });
       continue;
     }
-    const a = index.ground(item.claim_a);
-    const b = index.ground(item.claim_b);
+    const a = place(item.claim_a);
+    const b = place(item.claim_b);
     if (!a || !b) {
       rejected.push({ raw: item, reason: `quote not found in ${!a ? item.claim_a.ref : item.claim_b.ref}` });
       continue;
     }
+    const moved = a.ref !== item.claim_a.ref || b.ref !== item.claim_b.ref;
     if (a.ref === b.ref && a.start === b.start) {
       rejected.push({ raw: item, reason: "both quotes are the same passage" });
       continue;
@@ -99,6 +115,7 @@ export function groundFindings(ledger: Ledger, raw: RawFinding[]): GroundingResu
     const key = [`${a.ref}:${a.start}`, `${b.ref}:${b.start}`].sort().join("|");
     if (seen.has(key)) continue;
     seen.add(key);
+    if (moved) relocated += 1;
     findings.push({
       id: `f-${sha256(key).slice(0, 10)}`,
       type: item.type,
@@ -113,6 +130,7 @@ export function groundFindings(ledger: Ledger, raw: RawFinding[]): GroundingResu
     findings,
     rejected,
     groundingRate: raw.length ? (raw.length - rejected.length) / raw.length : 1,
+    relocated,
   };
 }
 
@@ -133,6 +151,7 @@ export async function runReview(
     cacheKey?: string;
     task?: string;
     metadata?: Record<string, string>;
+    relocate?: boolean;
   } = {},
 ): Promise<ReviewRun> {
   const serialized = serializeLedger(ledger, options.task ?? REVIEWER_TASK);
@@ -150,7 +169,7 @@ export async function runReview(
   }
   const raw = parseFindings(result.content);
   return {
-    ...groundFindings(ledger, raw),
+    ...groundFindings(ledger, raw, { relocate: options.relocate }),
     usage: result.usage,
     latencyMs: result.latencyMs,
     prefixHash: serialized.prefixHash,

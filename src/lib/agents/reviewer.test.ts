@@ -99,6 +99,39 @@ describe("groundFindings", () => {
   });
 });
 
+describe("groundFindings with relocate", () => {
+  const misfiled = finding({
+    type: "draft_vs_history",
+    claim_a: { ref: "d02", quote: "The trial enrolled 332 participants who received vitamin D", says: "" },
+    claim_b: { ref: "e5", quote: "We agreed to report doses in IU per month, not per day.", says: "" },
+  });
+
+  it("moves a verbatim quote to the history turn or chapter that holds it", () => {
+    expect(groundFindings(ledger, [misfiled]).findings).toHaveLength(0);
+    const { findings, rejected, relocated } = groundFindings(ledger, [misfiled], { relocate: true });
+    expect(rejected).toHaveLength(0);
+    expect(relocated).toBe(1);
+    expect(findings[0].a.ref).toBe("d01");
+    expect(findings[0].b.ref).toBe("e4");
+    expect(findings[0].b.kind).toBe("event");
+  });
+
+  it("still drops invented quotes and quotes filed under the wrong source", () => {
+    const { findings, rejected, relocated } = groundFindings(
+      ledger,
+      [
+        finding({ claim_a: { ref: "d01", quote: "The trial enrolled 900 participants who received vitamin D", says: "" } }),
+        finding({ claim_b: { ref: "s0999", quote: "The study involved 323 participants of the trial", says: "" } }),
+        finding(),
+      ],
+      { relocate: true },
+    );
+    expect(findings).toHaveLength(1);
+    expect(relocated).toBe(0);
+    expect(rejected.map((r) => r.reason)).toEqual(["quote not found in d01", "unknown ref s0999"]);
+  });
+});
+
 describe("parseFindings", () => {
   it("parses the structured output and rejects a wrong shape", () => {
     expect(parseFindings(JSON.stringify({ findings: [finding()] }))).toHaveLength(1);

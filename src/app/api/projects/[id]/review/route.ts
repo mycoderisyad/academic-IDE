@@ -12,7 +12,7 @@ export async function POST(_request: Request, { params }: Ctx) {
   const project = getProject(db, id);
   if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
   try {
-    const run = await runReview(loadLedger(db, id), { calibration: projectCalibration(project) });
+    const run = await runReview(loadLedger(db, id), { calibration: projectCalibration(project), relocate: true });
     saveFindings(db, id, randomUUID(), run.findings);
     recordUsage(id, run.chars, run.usage?.promptTokens);
     appendEvent(

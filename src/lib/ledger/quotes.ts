@@ -111,4 +111,22 @@ export class QuoteIndex {
     const match = findQuote(text, locator.quote);
     return match ? { ...locator, kind, ...match } : null;
   }
+
+  /**
+   * Like `ground`, but when the quote is not in the block it names, look for
+   * it in every history turn and draft chapter and return it under the block
+   * that really holds it. Sources are not searched: a wrong source id stays
+   * a rejected quote.
+   */
+  locate(locator: Locator): GroundedLocator | null {
+    const direct = this.ground(locator);
+    if (direct) return direct;
+    for (const [kind, blocks] of [["event", this.hay.events], ["document", this.hay.documents]] as const) {
+      for (const [ref, text] of blocks) {
+        const match = findQuote(text, locator.quote);
+        if (match) return { ...locator, ref, kind, ...match };
+      }
+    }
+    return null;
+  }
 }
