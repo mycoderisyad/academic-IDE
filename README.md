@@ -4,6 +4,8 @@ A document editor for theses, papers and reports in which every source, the whol
 
 Built for the SubQ Contextmaxxing Competition. Model: `subq-savant-1.4` (4M-token window).
 
+![The editor: outline and sources on the left, the paginated document in the middle, the agents on the right](docs/screenshots/editor.png)
+
 This README also reports a pre-registered benchmark of the main claim. **The hypothesis was refuted**: on contradiction detection, one 3.86M-token request found fewer planted contradictions than a retrieval pipeline using the same model. The numbers and what they mean are in [Benchmark](#benchmark).
 
 ## What it does
@@ -20,6 +22,22 @@ This README also reports a pre-registered benchmark of the main claim. **The hyp
 - **Reference list.** Generated from the citations in APA 7, IEEE, Chicago author-date or Harvard. Changing the style updates every citation and the list.
 - **Templates.** Blank, thesis (skripsi), journal article, book, report.
 - **Export.** DOCX (sections, page numbers, equations, reference list) and PDF through the browser's print dialog.
+
+## A short tour
+
+The screenshots show a small demo project: three open-access papers from the benchmark corpus, one decision recorded in the chat, and a draft whose Introduction was written by the Writer agent. Three sentences in Methods and Results were written wrong on purpose to give the Reviewer something to find.
+
+**Consistency check.** One Reviewer request over the sources, the conversation and the draft. Each finding shows the two passages that cannot both be true, quoted word for word, with a link to each. Here it found the wrong sample size (255 against 155 in the paper), the reversed result, and a Methods section that departs from a decision made earlier in the chat.
+
+![Findings of the Reviewer, each with two verbatim quotes and a suggested fix](docs/screenshots/findings.png)
+
+**From a citation to the reference list.** Clicking a citation in the text goes to its entry in the reference list, which is the last page of the document and uses the same page size, margins and page numbering.
+
+![The reference list as the last page of the document, with the clicked entry marked](docs/screenshots/references.png)
+
+**From the reference list to the evidence.** Clicking the entry opens the source at the passage the citation is based on.
+
+![The source text with the cited passage highlighted](docs/screenshots/source.png)
 
 ## How Savant is used
 
@@ -146,6 +164,10 @@ One long-context run is a single request of 12 to 17 minutes. One RAG run is 954
 ## Built with
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4, TipTap 3 with `tiptap-pagination-plus`, KaTeX, the OpenAI SDK pointed at `https://api.subq.ai/v1`, `docx`, `unpdf`, `mammoth`, SQLite.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The benchmark papers keep their own licence, see below.
 
 ## Data and credits
 

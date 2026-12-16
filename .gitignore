@@ -47,3 +47,7 @@ next-env.d.ts
 /data/
 /bench/corpus/fulltext/
 /bench/corpus/built/
+
+# local copies of vendor docs and tool caches
+/docs/vendor/
+/.serena/
