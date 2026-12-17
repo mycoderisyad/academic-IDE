@@ -1,11 +1,14 @@
 "use client";
 
-import { History, PanelRight, Plus, SquarePen } from "lucide-react";
+import { History, KeyRound, PanelRight, Plus, SquarePen } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
 import { blocksToNodes, type CitationAttrs } from "@/lib/doc/tiptap";
 import type { TimelineEvent } from "@/lib/db";
 import { getTemplate, templateHeading } from "@/lib/templates";
+import { keyHeaders, useStoredKey } from "./apiKey";
+import { ApiKeyDialog } from "./ApiKeyDialog";
+import { leaveIfSignedOut } from "./session";
 import type { EditorHandle } from "./DocEditor";
 import { formatTokens, shortSource, type ProjectState, type SourceMeta } from "./types";
 
@@ -104,6 +107,8 @@ export function AgentPanel(props: {
   onAddSource: () => void;
   /** Template id of the project; decides how inserted headings are set. */
   template: string;
+  /** The server has its own SubQ key, so the author's key is optional. */
+  serverKey: boolean;
   onHide: () => void;
 }) {
   const { projectId, events, sources, context, activeDoc, getEditor, onChanged, onOpenSource } = props;
@@ -126,6 +131,9 @@ export function AgentPanel(props: {
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
   const cardId = useRef(0);
+  const ownKey = useStoredKey();
+  const hasKey = Boolean(ownKey) || props.serverKey;
+  const [showKey, setShowKey] = useState(false);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -141,16 +149,19 @@ export function AgentPanel(props: {
   async function post<T>(path: string, body?: unknown): Promise<T> {
     const res = await fetch(`/api/projects/${projectId}/${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...keyHeaders() },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = await res.json().catch(() => null);
+    // 401: no key, or SubQ rejected it. Ask for one.
+    if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
     if (!res.ok) throw new Error(json?.error ?? "The request failed.");
     return json as T;
   }
 
   async function guard(who: string, as: Role, user: string, work: () => Promise<void>) {
     if (busy) return;
+    if (!hasKey) return setShowKey(true);
     setError(null);
     setPending({ who, role: as, session, user, reasoning: "", content: "" });
     try {
@@ -167,9 +178,10 @@ export function AgentPanel(props: {
     guard(as === "chat" ? "Savant" : "Researcher", as, message, async () => {
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...keyHeaders() },
         body: JSON.stringify({ message, role: as, session }),
       });
+      if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -182,7 +194,8 @@ export function AgentPanel(props: {
         buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line) continue;
-          const event = JSON.parse(line) as { type: string; text?: string; message?: string };
+          const event = JSON.parse(line) as { type: string; text?: string; message?: string; key?: boolean };
+          if (event.type === "error" && event.key) setShowKey(true);
           if (event.type === "reasoning") setPending((p) => p && { ...p, reasoning: p.reasoning + event.text });
           if (event.type === "content") setPending((p) => p && { ...p, content: p.content + event.text });
           if (event.type === "error") setError(event.message ?? "Savant returned an error.");
@@ -242,6 +255,8 @@ export function AgentPanel(props: {
   function send() {
     const message = input.trim();
     if (!message || busy) return;
+    // Ask for the key first and keep what was typed.
+    if (!hasKey) return setShowKey(true);
     setInput("");
     if (role === "writer") void write(message);
     else if (role === "citation") void support(message, null);
@@ -323,6 +338,15 @@ export function AgentPanel(props: {
           </button>
           <button
             type="button"
+            onClick={() => setShowKey(true)}
+            title={ownKey ? "Your SubQ API key is saved in this browser" : "Add your SubQ API key"}
+            aria-label="SubQ API key"
+            className={iconBtn}
+          >
+            <KeyRound size={16} aria-hidden />
+          </button>
+          <button
+            type="button"
             onClick={props.onHide}
             title="Hide the agent panel"
             aria-label="Hide the agent panel"
@@ -377,6 +401,14 @@ export function AgentPanel(props: {
             </button>
           ))}
         </div>
+        {!hasKey && (
+          <div className="mt-2 flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
+            <p className="min-w-0 flex-1 text-xs leading-4 text-neutral-800">Add your SubQ API key to use the agents.</p>
+            <button type="button" onClick={() => setShowKey(true)} className={primaryBtn}>
+              Add key
+            </button>
+          </div>
+        )}
         <p className="mt-2 text-xs leading-4 text-neutral-600">{current.does}</p>
         {role === "writer" && (
           <p className="mt-1 text-xs text-neutral-900">
@@ -583,6 +615,7 @@ export function AgentPanel(props: {
           </div>
         </form>
       )}
+      {showKey && <ApiKeyDialog serverKey={props.serverKey} onClose={() => setShowKey(false)} />}
     </aside>
   );
 }

@@ -1,13 +1,13 @@
+import { projectAccess } from "@/lib/auth";
 import {
   addSource,
   deleteSource,
-  getDb,
-  getProject,
   getSource,
   updateSourceMeta,
   type NewSource,
 } from "@/lib/db";
 import { normalizeText, sha256 } from "@/lib/ledger/serialize";
+import { keyFromRequest } from "@/lib/savant/key";
 import { extractFile, extractLink, extractMetadata, type Extracted } from "@/lib/sources/ingest";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -17,8 +17,10 @@ const MAX_FILE_BYTES = 60 * 1024 * 1024;
 /** Full text of one source, for the source viewer. */
 export async function GET(request: Request, { params }: Ctx) {
   const { id } = await params;
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
   const sid = new URL(request.url).searchParams.get("sid") ?? "";
-  const source = getSource(getDb(), id, sid);
+  const source = await getSource(access.db, id, sid);
   if (!source) return Response.json({ error: "Source not found." }, { status: 404 });
   return Response.json({ source: { ...source, text: normalizeText(source.text) } });
 }
@@ -42,8 +44,9 @@ interface Body {
  */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  if (!getProject(db, id)) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db } = access;
 
   try {
     let extracted: Extracted | null = null;
@@ -66,7 +69,8 @@ export async function POST(request: Request, { params }: Ctx) {
     let source: NewSource;
     if (extracted) {
       if (!extracted.text) return Response.json({ error: "The source has no readable text." }, { status: 400 });
-      const meta = await extractMetadata(extracted);
+      // Without a key the metadata falls back to the file name; the source is still added.
+      const meta = await extractMetadata(extracted, keyFromRequest(request));
       source = { kind, ...meta, url: extracted.url, license: null, text: extracted.text };
     } else {
       const text = normalizeText(body.text ?? "");
@@ -83,7 +87,7 @@ export async function POST(request: Request, { params }: Ctx) {
         text,
       };
     }
-    const saved = addSource(db, id, source, sha256(source.text));
+    const saved = await addSource(db, id, source, sha256(source.text));
     return Response.json({ sid: saved.sid, title: saved.title, chars: saved.text.length });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 422 });
@@ -93,11 +97,13 @@ export async function POST(request: Request, { params }: Ctx) {
 /** Correct the bibliographic fields of a source. */
 export async function PATCH(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db } = access;
   const body = (await request.json()) as Body & { sid?: string };
-  const current = body.sid ? getSource(db, id, body.sid) : null;
+  const current = body.sid ? await getSource(db, id, body.sid) : null;
   if (!current) return Response.json({ error: "Source not found." }, { status: 404 });
-  updateSourceMeta(db, id, current.sid, {
+  await updateSourceMeta(db, id, current.sid, {
     title: body.title?.trim() || current.title,
     authors: Array.isArray(body.authors) ? body.authors.map((a) => String(a).trim()).filter(Boolean) : current.authors,
     year: body.year === undefined ? current.year : body.year ? Number(body.year) : null,
@@ -110,7 +116,9 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
 export async function DELETE(request: Request, { params }: Ctx) {
   const { id } = await params;
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
   const sid = new URL(request.url).searchParams.get("sid") ?? "";
-  deleteSource(getDb(), id, sid);
+  await deleteSource(access.db, id, sid);
   return Response.json({ ok: true });
 }

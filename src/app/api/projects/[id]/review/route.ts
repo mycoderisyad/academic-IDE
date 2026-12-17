@@ -1,22 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { runReview } from "@/lib/agents/reviewer";
-import { appendEvent, getDb, getProject, loadLedger, saveFindings } from "@/lib/db";
+import { projectAccess } from "@/lib/auth";
+import { appendEvent, loadLedger, saveFindings } from "@/lib/db";
 import { projectCalibration, recordUsage } from "@/lib/project";
+import { errorResponse, keyFromRequest } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /** Contradiction scan over the entire ledger in a single Savant request. */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  const project = getProject(db, id);
-  if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db, project } = access;
   const { session } = (await request.json().catch(() => ({}))) as { session?: number };
   try {
-    const run = await runReview(loadLedger(db, id), { calibration: projectCalibration(project), relocate: true });
-    saveFindings(db, id, randomUUID(), run.findings);
-    recordUsage(id, run.chars, run.usage?.promptTokens);
-    appendEvent(
+    const run = await runReview(await loadLedger(db, id), {
+      calibration: projectCalibration(project),
+      relocate: true,
+      apiKey: keyFromRequest(request),
+    });
+    await saveFindings(db, id, randomUUID(), run.findings);
+    await recordUsage(id, run.chars, run.usage?.promptTokens);
+    await appendEvent(
       db,
       id,
       "agent:reviewer",
@@ -36,6 +42,6 @@ export async function POST(request: Request, { params }: Ctx) {
       latencyMs: run.latencyMs,
     });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+    return errorResponse(error);
   }
 }

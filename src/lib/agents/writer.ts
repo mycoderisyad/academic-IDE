@@ -146,6 +146,8 @@ interface Common {
   calibration?: Calibration;
   cacheKey?: string;
   effort?: "low" | "high" | "max";
+  /** The author's own SubQ key; the server's key is used without it. */
+  apiKey?: string;
 }
 
 export interface DraftProposal {
@@ -178,6 +180,7 @@ export async function runWriter(
     maxTokens: 90_000,
     jsonSchema: draftSchema,
     metadata: { agent: "writer" },
+    apiKey: options.apiKey,
   });
   if (result.finishReason === "length") throw new Error("The Writer's answer was cut off; ask for a shorter section.");
   const parsed = JSON.parse(result.content) as {
@@ -229,6 +232,7 @@ export async function findSupport(ledger: Ledger, claim: string, options: Common
     maxTokens: 40_000,
     jsonSchema: supportSchema,
     metadata: { agent: "citation" },
+    apiKey: options.apiKey,
   });
   const parsed = JSON.parse(result.content) as { supported: boolean; note: string; citations: RawCite[] };
   const { kept, dropped } = ground(new QuoteIndex(ledger), parsed.citations);

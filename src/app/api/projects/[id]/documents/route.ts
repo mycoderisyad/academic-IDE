@@ -1,7 +1,6 @@
+import { projectAccess } from "@/lib/auth";
 import {
   deleteDocument,
-  getDb,
-  getProject,
   renameDocument,
   setDocumentNumbering,
   upsertDocument,
@@ -25,11 +24,12 @@ interface Body {
  */
 export async function PUT(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  if (!getProject(db, id)) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db } = access;
   const body = (await request.json()) as Body;
   const contentJson = body.contentJson ?? EMPTY_DOC;
-  const did = upsertDocument(db, id, {
+  const did = await upsertDocument(db, id, {
     did: body.did,
     title: body.title?.trim() || "Untitled",
     contentJson,
@@ -41,17 +41,22 @@ export async function PUT(request: Request, { params }: Ctx) {
 /** Rename a document or change how its pages are numbered. */
 export async function PATCH(request: Request, { params }: Ctx) {
   const { id } = await params;
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db } = access;
   const body = (await request.json()) as Body;
   if (!body.did) return Response.json({ error: "did is required." }, { status: 400 });
-  if (body.title?.trim()) renameDocument(getDb(), id, body.did, body.title.trim());
+  if (body.title?.trim()) await renameDocument(db, id, body.did, body.title.trim());
   if (body.numbering && ["none", "roman", "arabic"].includes(body.numbering)) {
-    setDocumentNumbering(getDb(), id, body.did, body.numbering);
+    await setDocumentNumbering(db, id, body.did, body.numbering);
   }
   return Response.json({ ok: true });
 }
 
 export async function DELETE(request: Request, { params }: Ctx) {
   const { id } = await params;
-  deleteDocument(getDb(), id, new URL(request.url).searchParams.get("did") ?? "");
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  await deleteDocument(access.db, id, new URL(request.url).searchParams.get("did") ?? "");
   return Response.json({ ok: true });
 }

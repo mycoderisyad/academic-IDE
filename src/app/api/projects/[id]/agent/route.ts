@@ -1,6 +1,9 @@
 import { findSupport, runWriter } from "@/lib/agents/writer";
-import { appendEvent, getDb, getProject, loadLedger } from "@/lib/db";
+import { projectAccess } from "@/lib/auth";
+import { appendEvent, loadLedger } from "@/lib/db";
 import { projectCalibration, recordUsage } from "@/lib/project";
+import { hasServerKey } from "@/lib/savant/client";
+import { errorResponse, keyFromRequest, SavantKeyError } from "@/lib/savant/key";
 import { writerGuide } from "@/lib/templates";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,19 +28,22 @@ interface Body {
  */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  const project = getProject(db, id);
-  if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db, project } = access;
   const body = (await request.json()) as Body;
   const calibration = projectCalibration(project);
+  // Checked before the request is saved, so one without a key leaves no trace in the ledger.
+  const apiKey = keyFromRequest(request);
+  if (!apiKey && !hasServerKey()) return errorResponse(new SavantKeyError());
 
   try {
     if (body.action === "write") {
       const instruction = body.instruction?.trim();
       if (!instruction || !body.did) return Response.json({ error: "Instruction and document are required." }, { status: 400 });
-      appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
-      const proposal = await runWriter(loadLedger(db, id), instruction, body.did, { calibration, guide: writerGuide(project.template) });
-      recordUsage(id, proposal.chars, proposal.usage?.promptTokens);
+      await appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
+      const proposal = await runWriter(await loadLedger(db, id), instruction, body.did, { calibration, guide: writerGuide(project.template), apiKey });
+      await recordUsage(id, proposal.chars, proposal.usage?.promptTokens);
       const prose = proposal.blocks
         .map((b) =>
           b.type === "heading"
@@ -45,7 +51,7 @@ export async function POST(request: Request, { params }: Ctx) {
             : b.sentences.map((s) => `${s.text}${s.citations.map((c) => ` [[cite:${c.sid}]]`).join("")}`).join(" "),
         )
         .join("\n\n");
-      const event = appendEvent(db, id, "agent:writer", `${proposal.summary}\n\nProposed text for ${body.did}:\n${prose}`, {
+      const event = await appendEvent(db, id, "agent:writer", `${proposal.summary}\n\nProposed text for ${body.did}:\n${prose}`, {
         usage: proposal.usage,
         latencyMs: proposal.latencyMs,
         droppedCitations: proposal.droppedCitations,
@@ -56,10 +62,10 @@ export async function POST(request: Request, { params }: Ctx) {
     if (body.action === "support") {
       const claim = body.claim?.trim();
       if (!claim) return Response.json({ error: "Select or type the sentence that needs a citation." }, { status: 400 });
-      appendEvent(db, id, "user", `[to Citation] Find evidence for: "${claim}"`, { role: "citation" }, body.session);
-      const result = await findSupport(loadLedger(db, id), claim, { calibration });
-      recordUsage(id, result.chars, result.usage?.promptTokens);
-      const event = appendEvent(
+      await appendEvent(db, id, "user", `[to Citation] Find evidence for: "${claim}"`, { role: "citation" }, body.session);
+      const result = await findSupport(await loadLedger(db, id), claim, { calibration, apiKey });
+      await recordUsage(id, result.chars, result.usage?.promptTokens);
+      const event = await appendEvent(
         db,
         id,
         "agent:citation",
@@ -74,6 +80,6 @@ export async function POST(request: Request, { params }: Ctx) {
 
     return Response.json({ error: "Unknown action." }, { status: 400 });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+    return errorResponse(error);
   }
 }

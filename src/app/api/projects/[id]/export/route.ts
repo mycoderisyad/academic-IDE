@@ -1,5 +1,6 @@
+import { projectAccess } from "@/lib/auth";
 import type { CitationStyle } from "@/lib/citations/format";
-import { getDb, getProject, listDocuments, loadSources } from "@/lib/db";
+import { listDocuments, loadSources } from "@/lib/db";
 import type { Node } from "@/lib/doc/tiptap";
 import { exportDocx } from "@/lib/export/docx";
 import { referencesTitle } from "@/lib/templates";
@@ -11,9 +12,9 @@ const STYLES = ["apa", "ieee", "chicago", "harvard"];
 /** Download the whole project as a Word document. */
 export async function GET(_request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  const project = getProject(db, id);
-  if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db, project } = access;
 
   let pageSetup = { size: "A4" as const, orientation: "portrait" as const, margin: 2.54 };
   try {
@@ -23,8 +24,8 @@ export async function GET(_request: Request, { params }: Ctx) {
   }
   const buffer = await exportDocx({
     title: project.title,
-    documents: listDocuments(db, id).map((d) => ({ title: d.title, contentJson: d.contentJson as Node, numbering: d.numbering })),
-    sources: loadSources(db, id, false),
+    documents: (await listDocuments(db, id)).map((d) => ({ title: d.title, contentJson: d.contentJson as Node, numbering: d.numbering })),
+    sources: await loadSources(db, id, false),
     style: (STYLES.includes(project.citation_style) ? project.citation_style : "apa") as CitationStyle,
     pageSetup,
     referencesTitle: referencesTitle(project.template),

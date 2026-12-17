@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Academic IDE</title>
+  <rect width="256" height="256" rx="56" fill="#171717"/>
+  <path fill="#fff" d="M60 60h44v24H84v88h20v24H60zM196 60h-44v24h20v88h-20v24h44zM118 84h20v88h-20z"/>
+</svg>

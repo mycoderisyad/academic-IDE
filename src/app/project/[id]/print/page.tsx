@@ -1,6 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { DocRender } from "@/components/DocRender";
 import { PrintButton } from "@/components/PrintButton";
+import { currentUser } from "@/lib/auth";
 import { buildBibliography, inText, type CitationStyle } from "@/lib/citations/format";
 import { getDb, getProject, listDocuments, loadSources } from "@/lib/db";
 import { citedSids, type Node } from "@/lib/doc/tiptap";
@@ -23,9 +24,11 @@ const STYLES = ["apa", "ieee", "chicago", "harvard"];
  */
 export default async function PrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const db = getDb();
-  const project = getProject(db, id);
-  if (!project) notFound();
+  const db = await getDb();
+  const user = await currentUser(db);
+  if (!user) redirect("/login");
+  const project = await getProject(db, id);
+  if (!project || project.owner_id !== user.id) notFound();
 
   let setup: { size: keyof typeof PAPER; orientation: string; margin: number } = { size: "A4", orientation: "portrait", margin: 2.54 };
   try {
@@ -34,8 +37,8 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
     // keep defaults
   }
   const style = (STYLES.includes(project.citation_style) ? project.citation_style : "apa") as CitationStyle;
-  const documents = listDocuments(db, id);
-  const sources = loadSources(db, id, false);
+  const documents = await listDocuments(db, id);
+  const sources = await loadSources(db, id, false);
   const byId = new Map(sources.map((s) => [s.sid, s]));
   const { entries, numbers } = buildBibliography(
     style,

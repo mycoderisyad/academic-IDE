@@ -119,15 +119,16 @@ Full per-plant table: [bench/results/summary.md](bench/results/summary.md). Prot
 
 ## Run it
 
-Requirements: Node.js 22.5 or newer (the app uses `node:sqlite`) and a SubQ API key.
+Requirements: Node.js 22 or newer and a SubQ API key.
 
 ```bash
 npm install
-cp .env.example .env.local   # then set SUBQ_API_KEY
 npm run dev
 ```
 
-Open <http://localhost:3000>, create a project, add sources and start writing. Projects are stored in a local SQLite file under `data/`.
+Open <http://localhost:3000>, create a project, add sources and start writing. Projects are stored in a local SQLite file under `data/`. For a deployment, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` and the same tables live in a Turso database instead; they are created on first use. Every project belongs to an account (email and password); only its owner can open or change it.
+
+The agents ask for your SubQ API key the first time you use them (key button in the agent panel). The key is stored in your browser's `localStorage`, sent in a request header to the app's own server and passed on to SubQ; it is never written to the database. To give the server a key of its own instead, copy `.env.example` to `.env.local` and set `SUBQ_API_KEY`: it is used for anyone who has not saved a key. The benchmark scripts read the key from that file.
 
 ```bash
 npm test          # unit tests
@@ -165,7 +166,7 @@ One long-context run is a single request of 12 to 17 minutes. One RAG run is 954
 
 ## Built with
 
-Next.js 16, React 19, TypeScript, Tailwind CSS 4, TipTap 3 with `tiptap-pagination-plus`, KaTeX, the OpenAI SDK pointed at `https://api.subq.ai/v1`, `docx`, `unpdf`, `mammoth`, SQLite.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, TipTap 3 with `tiptap-pagination-plus`, KaTeX, the OpenAI SDK pointed at `https://api.subq.ai/v1`, `docx`, `unpdf`, `mammoth`, SQLite through `@libsql/client` (a local file, or Turso when deployed).
 
 ## License
 

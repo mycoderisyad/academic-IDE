@@ -119,7 +119,7 @@ function ownDoi(doi: string | undefined, extracted: Extracted): string | null {
 }
 
 /** Read title, authors, year, DOI and venue from the start of a document. */
-export async function extractMetadata(extracted: Extracted): Promise<Metadata> {
+export async function extractMetadata(extracted: Extracted, apiKey?: string): Promise<Metadata> {
   const fallback: Metadata = {
     title: extracted.titleHint || "Untitled source",
     authors: [],
@@ -148,6 +148,7 @@ export async function extractMetadata(extracted: Extracted): Promise<Metadata> {
       maxTokens: 16_000,
       jsonSchema: metadataSchema,
       metadata: { agent: "metadata" },
+      apiKey,
     });
     const m = JSON.parse(result.content) as {
       title: string;

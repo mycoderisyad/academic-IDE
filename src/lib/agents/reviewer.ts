@@ -152,6 +152,8 @@ export async function runReview(
     task?: string;
     metadata?: Record<string, string>;
     relocate?: boolean;
+    /** The author's own SubQ key; the server's key is used without it. */
+    apiKey?: string;
   } = {},
 ): Promise<ReviewRun> {
   const serialized = serializeLedger(ledger, options.task ?? REVIEWER_TASK);
@@ -163,6 +165,7 @@ export async function runReview(
     maxTokens: options.maxTokens ?? 90_000,
     jsonSchema: findingsSchema,
     metadata: { agent: "reviewer", ...options.metadata },
+    apiKey: options.apiKey,
   });
   if (result.finishReason === "length") {
     throw new Error("Reviewer output was cut off by max_tokens; raise the output reserve.");

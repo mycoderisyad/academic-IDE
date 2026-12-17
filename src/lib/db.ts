@@ -1,12 +1,14 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client, type InValue, type ResultSet } from "@libsql/client";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { AgentRole, DraftDocument, EventKind, Ledger, LedgerEvent, Source, SourceKind } from "./ledger/schema";
 
 /**
- * Local-first storage. The whole project state lives in one SQLite file, so a
- * finished document can be reopened and questioned without re-uploading
- * anything: the ledger is rebuilt from these tables on every request.
+ * Storage. Locally the whole project state lives in one SQLite file; when
+ * `TURSO_DATABASE_URL` is set (a deployment) the same tables live in a Turso
+ * database, reached through the same libSQL client. Either way a finished
+ * document can be reopened and questioned without re-uploading anything: the
+ * ledger is rebuilt from these tables on every request.
  */
 
 const SCHEMA = `
@@ -64,34 +66,89 @@ CREATE TABLE IF NOT EXISTS finding (
   created_at TEXT NOT NULL,
   PRIMARY KEY (project_id, id)
 );
+CREATE TABLE IF NOT EXISTS user (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS session (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attempt (
+  bucket TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attempt_bucket ON attempt (bucket, at);
 `;
 
-let shared: DatabaseSync | null = null;
+/** The database handle every function here takes. */
+export type Db = Client;
 
-export function openDb(path = process.env.ACADEMIC_IDE_DB ?? "data/academic-ide.db"): DatabaseSync {
-  if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
-  const db = new DatabaseSync(path === ":memory:" ? path : resolve(path));
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-  db.exec(SCHEMA);
-  // Added after the first version of the schema; older database files get the column here.
-  try {
-    db.exec("ALTER TABLE document ADD COLUMN numbering TEXT NOT NULL DEFAULT 'arabic'");
-  } catch {
-    // column already exists
+const isRemote = (target: string) => /^(libsql|https?|wss?):/.test(target);
+
+/**
+ * Open a database and make sure the tables exist. `target` is a Turso URL
+ * (`libsql://...`), a file path, or `:memory:`.
+ */
+export async function openDb(
+  target = process.env.TURSO_DATABASE_URL || process.env.ACADEMIC_IDE_DB || "data/academic-ide.db",
+): Promise<Db> {
+  let db: Db;
+  if (isRemote(target)) {
+    db = createClient({ url: target, authToken: process.env.TURSO_AUTH_TOKEN });
+  } else if (target === ":memory:") {
+    db = createClient({ url: ":memory:" });
+  } else {
+    const file = resolve(target.replace(/^file:/, ""));
+    mkdirSync(dirname(file), { recursive: true });
+    db = createClient({ url: `file:${file.replace(/\\/g, "/")}` });
+    await db.execute("PRAGMA journal_mode = WAL");
   }
-  try {
-    db.exec("ALTER TABLE event ADD COLUMN session INTEGER NOT NULL DEFAULT 1");
-  } catch {
-    // column already exists
+  await db.executeMultiple(SCHEMA);
+  // Added after the first version of the schema; older databases get the columns here.
+  for (const alter of [
+    "ALTER TABLE document ADD COLUMN numbering TEXT NOT NULL DEFAULT 'arabic'",
+    "ALTER TABLE event ADD COLUMN session INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE project ADD COLUMN owner_id TEXT",
+    "CREATE INDEX IF NOT EXISTS project_owner ON project (owner_id)",
+  ]) {
+    try {
+      await db.execute(alter);
+    } catch {
+      // column already exists
+    }
   }
   return db;
 }
 
-export function getDb(): DatabaseSync {
-  // Survive dev-server module reloads with one connection per process.
-  const g = globalThis as { __academicIdeDb?: DatabaseSync };
-  shared ??= g.__academicIdeDb ??= openDb();
-  return shared;
+export function getDb(): Promise<Db> {
+  // One connection per process; survives dev-server module reloads.
+  const g = globalThis as { __academicIdeDb?: Promise<Db> };
+  if (!g.__academicIdeDb) {
+    const opening = openDb();
+    g.__academicIdeDb = opening;
+    // A failed open (database unreachable) is retried on the next request.
+    opening.catch(() => {
+      if (g.__academicIdeDb === opening) g.__academicIdeDb = undefined;
+    });
+  }
+  return g.__academicIdeDb;
+}
+
+/** Rows as plain objects keyed by column name. */
+function rowsOf<T>(result: ResultSet): T[] {
+  return result.rows.map((row) => ({ ...row }) as T);
+}
+
+async function all<T>(db: Db, sql: string, ...args: InValue[]): Promise<T[]> {
+  return rowsOf<T>(await db.execute({ sql, args }));
+}
+
+async function run(db: Db, sql: string, ...args: InValue[]): Promise<void> {
+  await db.execute({ sql, args });
 }
 
 const nowIso = () => new Date().toISOString();
@@ -105,24 +162,104 @@ export interface ProjectRow {
   chars_per_token: number | null;
   calibration_samples: number;
   created_at: string;
+  /** The account the project belongs to. Null only for projects made before accounts existed. */
+  owner_id: string | null;
 }
 
-export function createProject(db: DatabaseSync, id: string, title: string, template = "blank"): ProjectRow {
-  db.prepare("INSERT INTO project (id, title, template, created_at) VALUES (?, ?, ?, ?)").run(
+export async function createProject(
+  db: Db,
+  id: string,
+  title: string,
+  template = "blank",
+  ownerId: string | null = null,
+): Promise<ProjectRow> {
+  await run(
+    db,
+    "INSERT INTO project (id, title, template, created_at, owner_id) VALUES (?, ?, ?, ?, ?)",
     id,
     title,
     template,
     nowIso(),
+    ownerId,
   );
-  return getProject(db, id)!;
+  return (await getProject(db, id))!;
 }
 
-export function getProject(db: DatabaseSync, id: string): ProjectRow | null {
-  return (db.prepare("SELECT * FROM project WHERE id = ?").get(id) as unknown as ProjectRow) ?? null;
+export async function getProject(db: Db, id: string): Promise<ProjectRow | null> {
+  return (await all<ProjectRow>(db, "SELECT * FROM project WHERE id = ?", id))[0] ?? null;
 }
 
-export function listProjects(db: DatabaseSync): ProjectRow[] {
-  return db.prepare("SELECT * FROM project ORDER BY created_at DESC").all() as unknown as ProjectRow[];
+/** The projects of one account. */
+export function listProjects(db: Db, ownerId: string): Promise<ProjectRow[]> {
+  return all<ProjectRow>(db, "SELECT * FROM project WHERE owner_id = ? ORDER BY created_at DESC", ownerId);
+}
+
+export interface UserRow {
+  id: string;
+  email: string;
+  password_hash: string;
+  created_at: string;
+}
+
+/** Null when the email already has an account. */
+export async function createUser(db: Db, id: string, email: string, passwordHash: string): Promise<UserRow | null> {
+  const [row] = await all<UserRow>(
+    db,
+    "INSERT INTO user (id, email, password_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING RETURNING *",
+    id,
+    email,
+    passwordHash,
+    nowIso(),
+  );
+  if (!row) return null;
+  // Projects made before accounts existed go to the first account, so nothing is orphaned.
+  await run(db, "UPDATE project SET owner_id = ? WHERE owner_id IS NULL AND (SELECT COUNT(*) FROM user) = 1", id);
+  return row;
+}
+
+export async function getUserByEmail(db: Db, email: string): Promise<UserRow | null> {
+  return (await all<UserRow>(db, "SELECT * FROM user WHERE email = ?", email))[0] ?? null;
+}
+
+export function saveSession(db: Db, tokenHash: string, userId: string, expiresAt: string): Promise<void> {
+  return run(db, "INSERT INTO session (token_hash, user_id, expires_at) VALUES (?, ?, ?)", tokenHash, userId, expiresAt);
+}
+
+/** The account a session belongs to, or null when the session is unknown or has expired. */
+export async function getSessionUser(db: Db, tokenHash: string): Promise<Pick<UserRow, "id" | "email"> | null> {
+  const [row] = await all<Pick<UserRow, "id" | "email">>(
+    db,
+    "SELECT user.id AS id, user.email AS email FROM session JOIN user ON user.id = session.user_id WHERE session.token_hash = ? AND session.expires_at > ?",
+    tokenHash,
+    nowIso(),
+  );
+  return row ?? null;
+}
+
+/** How many attempts each bucket has since `since` (an ISO time). Buckets are counted in the database so the limit holds across server instances. */
+export async function countAttempts(db: Db, buckets: string[], since: string): Promise<number[]> {
+  const results = await db.batch(
+    buckets.map((bucket) => ({ sql: "SELECT COUNT(*) AS n FROM attempt WHERE bucket = ? AND at > ?", args: [bucket, since] })),
+    "read",
+  );
+  return results.map((r) => Number(r.rows[0].n));
+}
+
+/** Record one attempt in each bucket, and drop attempts older than `expired` (an ISO time). */
+export async function recordAttempt(db: Db, buckets: string[], expired: string): Promise<void> {
+  const at = nowIso();
+  await db.batch(
+    [
+      { sql: "DELETE FROM attempt WHERE at <= ?", args: [expired] },
+      ...buckets.map((bucket) => ({ sql: "INSERT INTO attempt (bucket, at) VALUES (?, ?)", args: [bucket, at] })),
+    ],
+    "write",
+  );
+}
+
+export async function deleteSession(db: Db, tokenHash: string): Promise<void> {
+  // Expired sessions of anyone are cleared on the way.
+  await run(db, "DELETE FROM session WHERE token_hash = ? OR expires_at <= ?", tokenHash, nowIso());
 }
 
 function pad(n: number, width: number): string {
@@ -132,18 +269,16 @@ function pad(n: number, width: number): string {
 export type NewSource = Omit<Source, "sid">;
 
 /** Sources are immutable once added: they get the next id and are never edited in place. */
-export function addSource(db: DatabaseSync, projectId: string, source: NewSource, sha: string): Source {
-  // Highest id + 1, so ids are never reused after a source is removed.
-  const row = db
-    .prepare("SELECT COALESCE(MAX(CAST(SUBSTR(sid, 2) AS INTEGER)), 0) AS n FROM source WHERE project_id = ?")
-    .get(projectId) as { n: number };
-  const sid = `s${pad(Number(row.n) + 1, 4)}`;
-  db.prepare(
+export async function addSource(db: Db, projectId: string, source: NewSource, sha: string): Promise<Source> {
+  // Highest id + 1, so ids are never reused after a source is removed. The id is
+  // taken and the row written in one statement, so two uploads cannot share one.
+  const [row] = await all<{ sid: string }>(
+    db,
     `INSERT INTO source (project_id, sid, kind, title, authors, year, doi, url, license, container, text, sha256, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
+     SELECT ?, printf('s%04d', COALESCE(MAX(CAST(SUBSTR(sid, 2) AS INTEGER)), 0) + 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+     FROM source WHERE project_id = ?
+     RETURNING sid`,
     projectId,
-    sid,
     source.kind,
     source.title,
     JSON.stringify(source.authors),
@@ -155,34 +290,38 @@ export function addSource(db: DatabaseSync, projectId: string, source: NewSource
     source.text,
     sha,
     nowIso(),
+    projectId,
   );
-  return { ...source, sid };
+  return { ...source, sid: row.sid };
 }
 
-export function appendEvent(
-  db: DatabaseSync,
+export async function appendEvent(
+  db: Db,
   projectId: string,
   kind: EventKind,
   content: string,
   meta: Record<string, unknown> = {},
   /** Chat session the event is shown under. Defaults to the latest one. Sessions only group the view: the ledger keeps every event. */
   session?: number,
-): LedgerEvent {
-  const row = db
-    .prepare("SELECT COALESCE(MAX(seq), 0) AS n, COALESCE(MAX(session), 1) AS s FROM event WHERE project_id = ?")
-    .get(projectId) as { n: number; s: number };
-  const event: LedgerEvent = { seq: Number(row.n) + 1, kind, content, at: nowIso() };
-  const inSession = Number.isInteger(session) && (session as number) > 0 ? (session as number) : Number(row.s);
-  db.prepare("INSERT INTO event (project_id, seq, kind, content, meta, at, session) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+): Promise<LedgerEvent> {
+  const at = nowIso();
+  const inSession = Number.isInteger(session) && (session as number) > 0 ? (session as number) : null;
+  // The next sequence number is taken and the row written in one statement.
+  const [row] = await all<{ seq: number }>(
+    db,
+    `INSERT INTO event (project_id, seq, kind, content, meta, at, session)
+     SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, COALESCE(?, MAX(session), 1)
+     FROM event WHERE project_id = ?
+     RETURNING seq`,
     projectId,
-    event.seq,
     kind,
     content,
     JSON.stringify(meta),
-    event.at,
+    at,
     inSession,
+    projectId,
   );
-  return event;
+  return { seq: Number(row.seq), kind, content, at };
 }
 
 const KIND_ROLE: Partial<Record<EventKind, AgentRole>> = {
@@ -199,10 +338,12 @@ export interface TimelineEvent extends LedgerEvent {
   session: number;
 }
 
-export function listTimeline(db: DatabaseSync, projectId: string): TimelineEvent[] {
-  const rows = db
-    .prepare("SELECT seq, kind, content, at, meta, session FROM event WHERE project_id = ? ORDER BY seq")
-    .all(projectId) as unknown as { seq: number; kind: string; content: string; at: string; meta: string; session: number }[];
+export async function listTimeline(db: Db, projectId: string): Promise<TimelineEvent[]> {
+  const rows = await all<{ seq: number; kind: string; content: string; at: string; meta: string; session: number }>(
+    db,
+    "SELECT seq, kind, content, at, meta, session FROM event WHERE project_id = ? ORDER BY seq",
+    projectId,
+  );
   return rows.map((e) => {
     const kind = e.kind as EventKind;
     let asked: unknown;
@@ -218,36 +359,48 @@ export function listTimeline(db: DatabaseSync, projectId: string): TimelineEvent
 
 const ROLE_SET: Record<AgentRole, true> = { chat: true, researcher: true, writer: true, reviewer: true, citation: true };
 
-export function upsertDocument(
-  db: DatabaseSync,
+export async function upsertDocument(
+  db: Db,
   projectId: string,
   doc: { did?: string; title: string; contentJson: unknown; contentText: string; ord?: number; numbering?: PageNumbering },
-): string {
+): Promise<string> {
   let did = doc.did;
   if (!did) {
-    const row = db
-      .prepare("SELECT COALESCE(MAX(CAST(SUBSTR(did, 2) AS INTEGER)), 0) AS n FROM document WHERE project_id = ?")
-      .get(projectId) as { n: number };
+    const [row] = await all<{ n: number }>(
+      db,
+      "SELECT COALESCE(MAX(CAST(SUBSTR(did, 2) AS INTEGER)), 0) AS n FROM document WHERE project_id = ?",
+      projectId,
+    );
     did = `d${pad(Number(row.n) + 1, 2)}`;
   }
   const ord =
     doc.ord ??
     Number(
       (
-        db.prepare("SELECT COALESCE(MAX(ord), 0) + 1 AS n FROM document WHERE project_id = ? AND did != ?").get(
+        await all<{ n: number }>(
+          db,
+          "SELECT COALESCE(MAX(ord), 0) + 1 AS n FROM document WHERE project_id = ? AND did != ?",
           projectId,
           did,
-        ) as { n: number }
-      ).n,
+        )
+      )[0].n,
     );
-  db.prepare(
+  await run(
+    db,
     `INSERT INTO document (project_id, did, ord, title, content_json, content_text, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (project_id, did) DO UPDATE SET
        title = excluded.title, content_json = excluded.content_json,
        content_text = excluded.content_text, updated_at = excluded.updated_at`,
-  ).run(projectId, did, ord, doc.title, JSON.stringify(doc.contentJson), doc.contentText, nowIso());
-  if (doc.numbering) setDocumentNumbering(db, projectId, did, doc.numbering);
+    projectId,
+    did,
+    ord,
+    doc.title,
+    JSON.stringify(doc.contentJson),
+    doc.contentText,
+    nowIso(),
+  );
+  if (doc.numbering) await setDocumentNumbering(db, projectId, did, doc.numbering);
   return did;
 }
 
@@ -264,11 +417,9 @@ interface SourceRow {
   text: string;
 }
 
-export function loadSources(db: DatabaseSync, projectId: string, withText = true): Source[] {
+export async function loadSources(db: Db, projectId: string, withText = true): Promise<Source[]> {
   const cols = withText ? "*" : "sid, kind, title, authors, year, doi, url, license, container, '' AS text";
-  const rows = db
-    .prepare(`SELECT ${cols} FROM source WHERE project_id = ? ORDER BY sid`)
-    .all(projectId) as unknown as SourceRow[];
+  const rows = await all<SourceRow>(db, `SELECT ${cols} FROM source WHERE project_id = ? ORDER BY sid`, projectId);
   return rows.map((r) => ({
     sid: r.sid,
     kind: r.kind as SourceKind,
@@ -283,36 +434,36 @@ export function loadSources(db: DatabaseSync, projectId: string, withText = true
   }));
 }
 
-export function loadLedger(db: DatabaseSync, projectId: string): Ledger {
-  const project = getProject(db, projectId);
+export async function loadLedger(db: Db, projectId: string): Promise<Ledger> {
+  const project = await getProject(db, projectId);
   if (!project) throw new Error(`Unknown project: ${projectId}`);
-  const events = (
-    db.prepare("SELECT seq, kind, content, at FROM event WHERE project_id = ? ORDER BY seq").all(projectId) as unknown as {
-      seq: number;
-      kind: string;
-      content: string;
-      at: string;
-    }[]
-  ).map((e) => ({ seq: Number(e.seq), kind: e.kind as EventKind, content: e.content, at: e.at }));
-  const documents = (
-    db
-      .prepare("SELECT did, title, content_text FROM document WHERE project_id = ? ORDER BY ord, did")
-      .all(projectId) as unknown as { did: string; title: string; content_text: string }[]
-  ).map<DraftDocument>((d) => ({ did: d.did, title: d.title, text: d.content_text }));
+  const [sources, eventRows, documentRows] = await Promise.all([
+    loadSources(db, projectId),
+    all<{ seq: number; kind: string; content: string; at: string }>(
+      db,
+      "SELECT seq, kind, content, at FROM event WHERE project_id = ? ORDER BY seq",
+      projectId,
+    ),
+    all<{ did: string; title: string; content_text: string }>(
+      db,
+      "SELECT did, title, content_text FROM document WHERE project_id = ? ORDER BY ord, did",
+      projectId,
+    ),
+  ]);
   return {
     projectId,
     projectTitle: project.title,
-    sources: loadSources(db, projectId),
-    events,
-    documents,
+    sources,
+    events: eventRows.map((e) => ({ seq: Number(e.seq), kind: e.kind as EventKind, content: e.content, at: e.at })),
+    documents: documentRows.map<DraftDocument>((d) => ({ did: d.did, title: d.title, text: d.content_text })),
   };
 }
 
 /** How pages of a chapter are numbered: not at all, i ii iii, or 1 2 3. */
 export type PageNumbering = "none" | "roman" | "arabic";
 
-export function setDocumentNumbering(db: DatabaseSync, projectId: string, did: string, numbering: PageNumbering): void {
-  db.prepare("UPDATE document SET numbering = ? WHERE project_id = ? AND did = ?").run(numbering, projectId, did);
+export function setDocumentNumbering(db: Db, projectId: string, did: string, numbering: PageNumbering): Promise<void> {
+  return run(db, "UPDATE document SET numbering = ? WHERE project_id = ? AND did = ?", numbering, projectId, did);
 }
 
 export interface DocumentRow {
@@ -324,17 +475,19 @@ export interface DocumentRow {
   contentText: string;
 }
 
-export function listDocuments(db: DatabaseSync, projectId: string): DocumentRow[] {
-  const rows = db
-    .prepare("SELECT did, ord, title, numbering, content_json, content_text FROM document WHERE project_id = ? ORDER BY ord, did")
-    .all(projectId) as unknown as {
+export async function listDocuments(db: Db, projectId: string): Promise<DocumentRow[]> {
+  const rows = await all<{
     did: string;
     ord: number;
     title: string;
     numbering: string;
     content_json: string;
     content_text: string;
-  }[];
+  }>(
+    db,
+    "SELECT did, ord, title, numbering, content_json, content_text FROM document WHERE project_id = ? ORDER BY ord, did",
+    projectId,
+  );
   return rows.map((r) => ({
     did: r.did,
     ord: Number(r.ord),
@@ -345,77 +498,91 @@ export function listDocuments(db: DatabaseSync, projectId: string): DocumentRow[
   }));
 }
 
-export function getSource(db: DatabaseSync, projectId: string, sid: string): Source | null {
-  return loadSources(db, projectId).find((s) => s.sid === sid) ?? null;
+export async function getSource(db: Db, projectId: string, sid: string): Promise<Source | null> {
+  return (await loadSources(db, projectId)).find((s) => s.sid === sid) ?? null;
 }
 
-export function listEvents(db: DatabaseSync, projectId: string): LedgerEvent[] {
-  return loadLedger(db, projectId).events;
+export async function listEvents(db: Db, projectId: string): Promise<LedgerEvent[]> {
+  return (await loadLedger(db, projectId)).events;
 }
 
-export function saveFindings(db: DatabaseSync, projectId: string, runId: string, findings: { id: string }[]): void {
-  db.prepare("DELETE FROM finding WHERE project_id = ?").run(projectId);
-  const insert = db.prepare(
-    "INSERT INTO finding (project_id, id, run_id, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+export async function saveFindings(db: Db, projectId: string, runId: string, findings: { id: string }[]): Promise<void> {
+  // One batch: the old findings go and the new ones arrive together, or not at all.
+  await db.batch(
+    [
+      { sql: "DELETE FROM finding WHERE project_id = ?", args: [projectId] },
+      ...findings.map((f) => ({
+        sql: "INSERT INTO finding (project_id, id, run_id, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+        args: [projectId, f.id, runId, JSON.stringify(f), nowIso()],
+      })),
+    ],
+    "write",
   );
-  for (const f of findings) insert.run(projectId, f.id, runId, JSON.stringify(f), nowIso());
 }
 
-export function loadFindings<T>(db: DatabaseSync, projectId: string): T[] {
-  const rows = db
-    .prepare("SELECT payload FROM finding WHERE project_id = ? ORDER BY rowid")
-    .all(projectId) as unknown as { payload: string }[];
+export async function loadFindings<T>(db: Db, projectId: string): Promise<T[]> {
+  const rows = await all<{ payload: string }>(db, "SELECT payload FROM finding WHERE project_id = ? ORDER BY rowid", projectId);
   return rows.map((r) => JSON.parse(r.payload) as T);
 }
 
-export function updateProject(
-  db: DatabaseSync,
+export async function updateProject(
+  db: Db,
   projectId: string,
   patch: Partial<Pick<ProjectRow, "title" | "template" | "citation_style" | "page_setup">>,
-): void {
+): Promise<void> {
   for (const [key, value] of Object.entries(patch)) {
     if (!["title", "template", "citation_style", "page_setup"].includes(key)) continue;
-    db.prepare(`UPDATE project SET ${key} = ? WHERE id = ?`).run(value as string, projectId);
+    await run(db, `UPDATE project SET ${key} = ? WHERE id = ?`, value as string, projectId);
   }
 }
 
-export function saveCalibration(db: DatabaseSync, projectId: string, charsPerToken: number, samples: number): void {
-  db.prepare("UPDATE project SET chars_per_token = ?, calibration_samples = ? WHERE id = ?").run(
-    charsPerToken,
-    samples,
-    projectId,
-  );
+export function saveCalibration(db: Db, projectId: string, charsPerToken: number, samples: number): Promise<void> {
+  return run(db, "UPDATE project SET chars_per_token = ?, calibration_samples = ? WHERE id = ?", charsPerToken, samples, projectId);
 }
 
-export function renameDocument(db: DatabaseSync, projectId: string, did: string, title: string): void {
-  db.prepare("UPDATE document SET title = ?, updated_at = ? WHERE project_id = ? AND did = ?").run(
-    title,
-    nowIso(),
-    projectId,
-    did,
-  );
+export function renameDocument(db: Db, projectId: string, did: string, title: string): Promise<void> {
+  return run(db, "UPDATE document SET title = ?, updated_at = ? WHERE project_id = ? AND did = ?", title, nowIso(), projectId, did);
 }
 
-export function deleteDocument(db: DatabaseSync, projectId: string, did: string): void {
-  db.prepare("DELETE FROM document WHERE project_id = ? AND did = ?").run(projectId, did);
+export function deleteDocument(db: Db, projectId: string, did: string): Promise<void> {
+  return run(db, "DELETE FROM document WHERE project_id = ? AND did = ?", projectId, did);
 }
 
-export function deleteSource(db: DatabaseSync, projectId: string, sid: string): void {
-  db.prepare("DELETE FROM source WHERE project_id = ? AND sid = ?").run(projectId, sid);
+export function deleteSource(db: Db, projectId: string, sid: string): Promise<void> {
+  return run(db, "DELETE FROM source WHERE project_id = ? AND sid = ?", projectId, sid);
 }
 
 /** Bibliographic fields can be corrected; the text of a source never changes. */
 export function updateSourceMeta(
-  db: DatabaseSync,
+  db: Db,
   projectId: string,
   sid: string,
   meta: Pick<Source, "title" | "authors" | "year" | "doi" | "url" | "container">,
-): void {
-  db.prepare(
+): Promise<void> {
+  return run(
+    db,
     "UPDATE source SET title = ?, authors = ?, year = ?, doi = ?, url = ?, container = ? WHERE project_id = ? AND sid = ?",
-  ).run(meta.title, JSON.stringify(meta.authors), meta.year, meta.doi, meta.url, meta.container, projectId, sid);
+    meta.title,
+    JSON.stringify(meta.authors),
+    meta.year,
+    meta.doi,
+    meta.url,
+    meta.container,
+    projectId,
+    sid,
+  );
 }
 
-export function deleteProject(db: DatabaseSync, projectId: string): void {
-  db.prepare("DELETE FROM project WHERE id = ?").run(projectId);
+export async function deleteProject(db: Db, projectId: string): Promise<void> {
+  // Children are removed explicitly: whether ON DELETE CASCADE applies depends on a per-connection setting.
+  await db.batch(
+    [
+      ...["source", "event", "document", "finding"].map((table) => ({
+        sql: `DELETE FROM ${table} WHERE project_id = ?`,
+        args: [projectId],
+      })),
+      { sql: "DELETE FROM project WHERE id = ?", args: [projectId] },
+    ],
+    "write",
+  );
 }

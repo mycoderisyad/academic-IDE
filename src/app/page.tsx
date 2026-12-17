@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { leaveIfSignedOut, signOut } from "@/components/session";
 import { TEMPLATES } from "@/lib/templates";
 
 interface Project {
@@ -16,14 +17,19 @@ interface Project {
 export default function Home() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [template, setTemplate] = useState("blank");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/projects")
-      .then((r) => r.json())
-      .then((j) => setProjects(j.projects))
+      .then(async (r) => {
+        if (leaveIfSignedOut(r)) return;
+        const j = await r.json();
+        setProjects(j.projects ?? []);
+        setEmail(j.user?.email ?? "");
+      })
       .catch(() => setProjects([]));
   }, []);
 
@@ -36,6 +42,7 @@ export default function Home() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, template }),
     });
+    if (leaveIfSignedOut(res)) return;
     const json = await res.json();
     if (res.ok) router.push(`/project/${json.project.id}`);
     else setBusy(false);
@@ -43,7 +50,19 @@ export default function Home() {
 
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16 text-neutral-900">
-      <h1 className="text-2xl font-semibold">Academic IDE</h1>
+      {email && (
+        <p className="mb-6 flex items-center justify-end gap-3 text-xs text-neutral-500">
+          {email}
+          <button type="button" onClick={signOut} className="font-medium text-neutral-900 underline underline-offset-2">
+            Sign out
+          </button>
+        </p>
+      )}
+      <h1 className="flex items-center gap-2.5 text-2xl font-semibold">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon.svg" alt="" width={28} height={28} />
+        Academic IDE
+      </h1>
       <p className="mt-2 text-sm leading-6 text-neutral-600">
         A writing workspace where every source, the whole discussion and the draft stay in one context. No new
         chats, no summaries, no re-uploading.

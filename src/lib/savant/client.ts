@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { Agent, fetch as undiciFetch } from "undici";
 import type { ChatMessage } from "../ledger/serialize";
+import { SavantKeyError } from "./key";
 import { Scheduler } from "./scheduler";
 
 /**
@@ -38,6 +39,8 @@ export interface SavantRequest {
   tools?: OpenAI.Chat.Completions.ChatCompletionTool[];
   metadata?: Record<string, string>;
   signal?: AbortSignal;
+  /** The author's own SubQ key, see ./key. Without it the server's SUBQ_API_KEY is used. */
+  apiKey?: string;
 }
 
 export interface SavantResult {
@@ -81,16 +84,41 @@ export function toUsage(raw: RawUsage | null | undefined): SavantUsage | null {
 
 const REQUEST_TIMEOUT_MS = 45 * 60 * 1000;
 
-let sharedClient: OpenAI | null = null;
-let sharedScheduler: Scheduler | null = null;
+/**
+ * One client and one scheduler per API key: SubQ counts its rate limits per
+ * key, so authors who bring their own key must not pace each other. Entries
+ * live in memory only; the oldest is dropped when the map is full.
+ */
+const MAX_ACCOUNTS = 32;
+const accounts = new Map<string, { client: OpenAI; scheduler: Scheduler }>();
 
-export function getClient(): OpenAI {
-  if (sharedClient) return sharedClient;
-  const apiKey = process.env.SUBQ_API_KEY;
-  if (!apiKey) {
-    throw new Error("SUBQ_API_KEY is not set. Copy .env.example to .env.local and add your key.");
-  }
-  sharedClient = new OpenAI({
+/** True when the server has a key of its own, so authors need not bring one. */
+export function hasServerKey(): boolean {
+  return Boolean(process.env.SUBQ_API_KEY?.trim());
+}
+
+/** The author's key when the request carries one, otherwise the server's. */
+function account(apiKey?: string): { client: OpenAI; scheduler: Scheduler } {
+  const key = apiKey?.trim() || process.env.SUBQ_API_KEY?.trim();
+  if (!key) throw new SavantKeyError();
+  const known = accounts.get(key);
+  if (known) return known;
+  if (accounts.size >= MAX_ACCOUNTS) accounts.delete(accounts.keys().next().value!);
+  const created = { client: createClient(key), scheduler: new Scheduler() };
+  accounts.set(key, created);
+  return created;
+}
+
+export function getClient(apiKey?: string): OpenAI {
+  return account(apiKey).client;
+}
+
+export function getScheduler(apiKey?: string): Scheduler {
+  return account(apiKey).scheduler;
+}
+
+function createClient(apiKey: string): OpenAI {
+  return new OpenAI({
     apiKey,
     baseURL: SAVANT_BASE_URL,
     // A multi-million-token request can take minutes; pacing and retries are
@@ -103,12 +131,6 @@ export function getClient(): OpenAI {
     fetch: undiciFetch as unknown as typeof fetch,
     fetchOptions: { dispatcher: new Agent({ headersTimeout: REQUEST_TIMEOUT_MS, bodyTimeout: REQUEST_TIMEOUT_MS }) } as NonNullable<ConstructorParameters<typeof OpenAI>[0]>["fetchOptions"],
   });
-  return sharedClient;
-}
-
-export function getScheduler(): Scheduler {
-  sharedScheduler ??= new Scheduler();
-  return sharedScheduler;
 }
 
 function buildBody(req: SavantRequest, stream: boolean): Record<string, unknown> {
@@ -139,8 +161,8 @@ function buildBody(req: SavantRequest, stream: boolean): Record<string, unknown>
  * request over a large ledger is silent for longer than that.
  */
 export async function complete(req: SavantRequest): Promise<SavantResult> {
-  const client = getClient();
-  return getScheduler().run(req.estimatedInputTokens, async () => {
+  const { client, scheduler } = account(req.apiKey);
+  return scheduler.run(req.estimatedInputTokens, async () => {
     const started = Date.now();
     const response = await client.chat.completions.create(
       buildBody(req, true) as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
@@ -198,9 +220,9 @@ export type StreamEvent =
  * because SubQ closes the connection without an error event.
  */
 export async function* stream(req: SavantRequest): AsyncGenerator<StreamEvent> {
-  const client = getClient();
+  const { client, scheduler } = account(req.apiKey);
   const started = Date.now();
-  const response = await getScheduler().run(req.estimatedInputTokens, () =>
+  const response = await scheduler.run(req.estimatedInputTokens, () =>
     client.chat.completions.create(
       buildBody(req, true) as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
       { signal: req.signal },

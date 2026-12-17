@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { keyHeaders } from "./apiKey";
 
 type Mode = "file" | "link" | "text";
 interface Row {
@@ -41,7 +42,12 @@ export function AddSourceDialog(props: { projectId: string; onClose: () => void;
     const finish = (status: Row["status"], detail: string) =>
       setRows((r) => r.map((row) => (row.name === name && row.status === "working" ? { ...row, status, detail } : row)));
     try {
-      const res = await fetch(`/api/projects/${projectId}/sources`, { method: "POST", ...init });
+      // Savant reads title, authors and year from the source, so the author's key goes along.
+      const res = await fetch(`/api/projects/${projectId}/sources`, {
+        method: "POST",
+        ...init,
+        headers: { ...(init.headers as Record<string, string> | undefined), ...keyHeaders() },
+      });
       const json = (await res.json().catch(() => null)) as { sid?: string; title?: string; chars?: number; error?: string } | null;
       if (!res.ok) return finish("failed", json?.error ?? "Could not add this source.");
       finish("done", `Added as ${json?.sid}: ${json?.title} (${(json?.chars ?? 0).toLocaleString("en-US")} characters)`);

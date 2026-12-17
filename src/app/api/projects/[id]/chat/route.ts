@@ -1,9 +1,11 @@
-import { appendEvent, getDb, getProject, loadLedger } from "@/lib/db";
+import { projectAccess } from "@/lib/auth";
+import { appendEvent, loadLedger } from "@/lib/db";
 import { estimateTokens } from "@/lib/ledger/budget";
 import type { AgentRole, EventKind } from "@/lib/ledger/schema";
 import { serializeLedger } from "@/lib/ledger/serialize";
 import { projectCalibration, recordUsage } from "@/lib/project";
-import { stream } from "@/lib/savant/client";
+import { hasServerKey, stream } from "@/lib/savant/client";
+import { describeError, errorResponse, isKeyError, keyFromRequest, SavantKeyError } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -30,16 +32,19 @@ const ROLE_EVENT: Record<Exclude<AgentRole, "reviewer">, EventKind> = {
  */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const db = getDb();
-  const project = getProject(db, id);
-  if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  const { db, project } = access;
   const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number };
   const message = body.message?.trim();
   if (!message) return Response.json({ error: "Message is empty." }, { status: 400 });
   const role = body.role && body.role in ROLE_TASK ? (body.role as Exclude<AgentRole, "reviewer">) : "chat";
+  // Checked before the message is saved, so a request without a key leaves no trace in the ledger.
+  const apiKey = keyFromRequest(request);
+  if (!apiKey && !hasServerKey()) return errorResponse(new SavantKeyError());
 
-  appendEvent(db, id, "user", message, { role }, body.session);
-  const serialized = serializeLedger(loadLedger(db, id), ROLE_TASK[role]);
+  await appendEvent(db, id, "user", message, { role }, body.session);
+  const serialized = serializeLedger(await loadLedger(db, id), ROLE_TASK[role]);
   const encoder = new TextEncoder();
 
   const bodyStream = new ReadableStream<Uint8Array>({
@@ -53,20 +58,21 @@ export async function POST(request: Request, { params }: Ctx) {
           effort: role === "chat" ? "low" : "high",
           maxTokens: 60_000,
           signal: request.signal,
+          apiKey,
         })) {
           if (event.type === "done") {
-            const saved = appendEvent(db, id, ROLE_EVENT[role], event.result.content, {
+            const saved = await appendEvent(db, id, ROLE_EVENT[role], event.result.content, {
               usage: event.result.usage,
               latencyMs: event.result.latencyMs,
             }, body.session);
-            recordUsage(id, serialized.chars.total, event.result.usage?.promptTokens);
+            await recordUsage(id, serialized.chars.total, event.result.usage?.promptTokens);
             send({ type: "done", event: saved, usage: event.result.usage, latencyMs: event.result.latencyMs });
           } else {
             send(event);
           }
         }
       } catch (error) {
-        send({ type: "error", message: error instanceof Error ? error.message : String(error) });
+        send({ type: "error", message: describeError(error), key: isKeyError(error) });
       } finally {
         controller.close();
       }

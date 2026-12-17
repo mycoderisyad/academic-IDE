@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { addSource, appendEvent, createProject, listTimeline, loadLedger, openDb, upsertDocument } from "../db";
+import {
+  addSource,
+  appendEvent,
+  createProject,
+  createUser,
+  deleteSession,
+  getSessionUser,
+  listProjects,
+  listTimeline,
+  loadLedger,
+  openDb,
+  saveSession,
+  upsertDocument,
+} from "../db";
 import { calibrate, estimateTokens, newCalibration, planBudget } from "./budget";
 import type { Ledger, Source } from "./schema";
 import { renderSource, serializeLedger, sha256 } from "./serialize";
@@ -106,43 +119,69 @@ describe("budget", () => {
 });
 
 describe("db ledger round trip", () => {
-  it("assigns stable ids and rebuilds the same ledger", () => {
-    const db = openDb(":memory:");
-    createProject(db, "p1", "Thesis");
+  it("assigns stable ids and rebuilds the same ledger", async () => {
+    const db = await openDb(":memory:");
+    await createProject(db, "p1", "Thesis");
     const strip = ({ sid, ...rest }: Source) => (void sid, rest);
     const first = strip(sample().sources[1]);
     const second = strip(sample().sources[0]);
-    expect(addSource(db, "p1", first, sha256(first.text)).sid).toBe("s0001");
-    expect(addSource(db, "p1", second, sha256(second.text)).sid).toBe("s0002");
-    expect(appendEvent(db, "p1", "user", "Question").seq).toBe(1);
-    expect(appendEvent(db, "p1", "assistant", "Answer").seq).toBe(2);
-    const did = upsertDocument(db, "p1", { title: "Bab 1", contentJson: {}, contentText: "Draft text." });
+    expect((await addSource(db, "p1", first, sha256(first.text))).sid).toBe("s0001");
+    expect((await addSource(db, "p1", second, sha256(second.text))).sid).toBe("s0002");
+    expect((await appendEvent(db, "p1", "user", "Question")).seq).toBe(1);
+    expect((await appendEvent(db, "p1", "assistant", "Answer")).seq).toBe(2);
+    const did = await upsertDocument(db, "p1", { title: "Bab 1", contentJson: {}, contentText: "Draft text." });
     expect(did).toBe("d01");
 
-    const before = serializeLedger(loadLedger(db, "p1"), "Do X");
-    upsertDocument(db, "p1", { did, title: "Bab 1", contentJson: {}, contentText: "Edited." });
-    appendEvent(db, "p1", "user", "Another");
-    const after = serializeLedger(loadLedger(db, "p1"), "Do X");
+    const before = serializeLedger(await loadLedger(db, "p1"), "Do X");
+    await upsertDocument(db, "p1", { did, title: "Bab 1", contentJson: {}, contentText: "Edited." });
+    await appendEvent(db, "p1", "user", "Another");
+    const after = serializeLedger(await loadLedger(db, "p1"), "Do X");
     expect(after.prefixHash).toBe(before.prefixHash);
-    expect(loadLedger(db, "p1").documents).toHaveLength(1);
-    expect(loadLedger(db, "p1").events).toHaveLength(3);
+    expect((await loadLedger(db, "p1")).documents).toHaveLength(1);
+    expect((await loadLedger(db, "p1")).events).toHaveLength(3);
   });
 
-  it("files events under an agent and a session without taking anything out of the ledger", () => {
-    const db = openDb(":memory:");
-    createProject(db, "p1", "Thesis");
-    appendEvent(db, "p1", "user", "Question", { role: "chat" });
-    appendEvent(db, "p1", "assistant", "Answer");
-    appendEvent(db, "p1", "user", "[to Writer, for d01] Write 1.1", { role: "writer" }, 2);
-    appendEvent(db, "p1", "agent:writer", "Proposed text");
-    appendEvent(db, "p1", "agent:reviewer", "No contradictions found.", {}, 1);
-    expect(listTimeline(db, "p1").map((e) => `${e.seq}:${e.role}:${e.session}`)).toEqual([
+  it("files events under an agent and a session without taking anything out of the ledger", async () => {
+    const db = await openDb(":memory:");
+    await createProject(db, "p1", "Thesis");
+    await appendEvent(db, "p1", "user", "Question", { role: "chat" });
+    await appendEvent(db, "p1", "assistant", "Answer");
+    await appendEvent(db, "p1", "user", "[to Writer, for d01] Write 1.1", { role: "writer" }, 2);
+    await appendEvent(db, "p1", "agent:writer", "Proposed text");
+    await appendEvent(db, "p1", "agent:reviewer", "No contradictions found.", {}, 1);
+    expect((await listTimeline(db, "p1")).map((e) => `${e.seq}:${e.role}:${e.session}`)).toEqual([
       "1:chat:1",
       "2:chat:1",
       "3:writer:2",
       "4:writer:2",
       "5:reviewer:1",
     ]);
-    expect(loadLedger(db, "p1").events).toHaveLength(5);
+    expect((await loadLedger(db, "p1")).events).toHaveLength(5);
+  });
+});
+
+describe("accounts", () => {
+  it("lists only the projects of the account that owns them", async () => {
+    const db = await openDb(":memory:");
+    await createProject(db, "old", "Made before accounts");
+    const first = await createUser(db, "u1", "a@example.org", "hash");
+    const second = await createUser(db, "u2", "b@example.org", "hash");
+    expect(await createUser(db, "u3", "a@example.org", "hash")).toBeNull();
+    await createProject(db, "p1", "Thesis A", "blank", first!.id);
+    await createProject(db, "p2", "Thesis B", "blank", second!.id);
+    // The first account inherits what existed before it; the second starts empty.
+    expect((await listProjects(db, "u1")).map((p) => p.id).sort()).toEqual(["old", "p1"]);
+    expect((await listProjects(db, "u2")).map((p) => p.id)).toEqual(["p2"]);
+  });
+
+  it("resolves a session to its account until it expires", async () => {
+    const db = await openDb(":memory:");
+    await createUser(db, "u1", "a@example.org", "hash");
+    await saveSession(db, "live", "u1", new Date(Date.now() + 60_000).toISOString());
+    await saveSession(db, "stale", "u1", new Date(Date.now() - 60_000).toISOString());
+    expect(await getSessionUser(db, "live")).toEqual({ id: "u1", email: "a@example.org" });
+    expect(await getSessionUser(db, "stale")).toBeNull();
+    await deleteSession(db, "live");
+    expect(await getSessionUser(db, "live")).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import { setCitationContext } from "./citations";
 import { DocEditor, REFERENCES, type DocSave, type EditorHandle, type Position } from "./DocEditor";
 import { Explorer } from "./Explorer";
 import { FindingsView } from "./FindingsView";
+import { leaveIfSignedOut } from "./session";
 import { ReferencesSheet } from "./ReferencesView";
 import { SourceViewer } from "./SourceViewer";
 import { formatTokens, parsePageSetup, shortSource, tabKey, type PageSetup, type ProjectState, type Tab } from "./types";
@@ -39,6 +40,7 @@ export function Workspace({ projectId }: { projectId: string }) {
 
   const refresh = useCallback(async () => {
     const res = await fetch(api, { cache: "no-store" });
+    if (leaveIfSignedOut(res)) return;
     const json = await res.json();
     if (!res.ok) return setError(json.error ?? "Could not load the project.");
     setState(json as ProjectState);
@@ -65,6 +67,7 @@ export function Workspace({ projectId }: { projectId: string }) {
     let live = true;
     fetch(api, { cache: "no-store" })
       .then(async (res) => {
+        if (leaveIfSignedOut(res)) return;
         const json = await res.json();
         if (!live) return;
         if (!res.ok) return setError(json.error ?? "Could not load the project.");
@@ -365,6 +368,7 @@ export function Workspace({ projectId }: { projectId: string }) {
             onOpenFindings={() => open({ kind: "findings" })}
             onAddSource={() => setAdding(true)}
             template={state.project.template}
+            serverKey={state.serverKey}
             onHide={() => setShowRight(false)}
           />
         </div>
