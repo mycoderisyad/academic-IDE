@@ -156,6 +156,17 @@ function Questions(props: { questions: AuthorQuestion[]; disabled: boolean; onAn
   );
 }
 
+type Handoff = NonNullable<TimelineEvent["handoff"]>;
+/** How one request of a Savant turn ended. */
+interface Outcome {
+  paused?: boolean;
+  handoff?: Handoff;
+}
+/** What the page sends by itself to continue a paused turn; not shown as a message of the author. */
+const CONTINUE = "Continue the turn from where you stopped.";
+/** Requests one turn may be continued over. */
+const MAX_HOPS = 8;
+
 export interface AgentPanelHandle {
   /** Find evidence for the sentence at the cursor of the open document. */
   citeSelection: () => void;
@@ -295,12 +306,35 @@ export function AgentPanel(props: {
     }
   }
 
-  const streamChat = (message: string, as: "chat" | "researcher", how: Mode = mode) =>
-    guard(as === "chat" ? "Savant" : "Researcher", as, message, async () => {
+  /** The Writer writes what Savant handed over, each part in a request of its own. Every part ends as a proposal in the history. */
+  const handWrite = async (handoff: Handoff, from = 0) => {
+    for (let i = from; i < handoff.length; i += 1) {
+      const part = handoff.length > 1 ? ` part ${i + 1} of ${handoff.length}` : "";
+      setPending((p) => p && { ...p, who: "Writer", reasoning: `The Writer is writing${part} from the whole project. This takes a few minutes…`, content: "" });
+      await post("agent", { action: "write", from: "chat", instruction: handoff[i].instruction, did: handoff[i].did, session });
+      onChanged();
+    }
+  };
+
+  const streamChat = (message: string, as: "chat" | "researcher", how: Mode = mode, auto = false) =>
+    guard(as === "chat" ? "Savant" : "Researcher", as, auto ? "" : message, async () => {
+      // On a host that limits how long a request runs, Savant pauses in time and this page sends it on.
+      let next: { message: string; auto: boolean } | null = { message, auto };
+      for (let hop = 0; next; hop += 1) {
+        const outcome: Outcome = await chatOnce(next.message, as, how, next.auto);
+        next = null;
+        if (outcome.handoff) await handWrite(outcome.handoff);
+        else if (outcome.paused && hop < MAX_HOPS) next = { message: CONTINUE, auto: true };
+      }
+    });
+
+  async function chatOnce(message: string, as: "chat" | "researcher", how: Mode, auto: boolean): Promise<Outcome> {
+    {
+      const outcome: Outcome = {};
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...keyHeaders() },
-        body: JSON.stringify({ message, role: as, session, mode: how, did: activeDoc?.did }),
+        body: JSON.stringify({ message, role: as, session, mode: how, did: activeDoc?.did, auto }),
         signal: abort.current?.signal,
       });
       if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
@@ -317,7 +351,11 @@ export function AgentPanel(props: {
         buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line) continue;
-          const event = JSON.parse(line) as { type: string; text?: string; message?: string; key?: boolean };
+          const event = JSON.parse(line) as { type: string; text?: string; message?: string; key?: boolean; paused?: boolean; handoff?: Handoff | null };
+          if (event.type === "done") {
+            outcome.paused = Boolean(event.paused);
+            outcome.handoff = event.handoff ?? undefined;
+          }
           if (event.type === "error" && event.key) setShowKey(true);
           if (event.type === "reasoning") setPending((p) => p && { ...p, reasoning: p.reasoning + event.text });
           if (event.type === "content") setPending((p) => p && { ...p, content: p.content + event.text });
@@ -326,7 +364,9 @@ export function AgentPanel(props: {
           if (event.type === "sources" || event.type === "draft" || event.type === "support") onChanged();
         }
       }
-    });
+      return outcome;
+    }
+  }
 
   const write = (instruction: string) => {
     if (!activeDoc) return setError("Open the chapter you want the Writer to write into first.");
@@ -425,7 +465,7 @@ export function AgentPanel(props: {
   const hidden = new Set(cards.map((c) => c.seq));
   const current = ROLES.find((r) => r.id === role)!;
   // Each agent tab shows its own exchange, inside the chosen session. Savant still reads everything.
-  const shown = events.filter((e) => e.session === session && e.role === role && !hidden.has(e.seq));
+  const shown = events.filter((e) => e.session === session && e.role === role && !hidden.has(e.seq) && !e.auto);
   const shownCards = cards.filter((c) => c.session === session && c.tab === role);
   // Messages and proposals in the order they happened.
   const timeline = [...shown.map((e) => ({ seq: e.seq, e, card: undefined })), ...shownCards.map((card) => ({ seq: card.seq, e: undefined, card }))].sort(
@@ -434,7 +474,7 @@ export function AgentPanel(props: {
   const stop = () => {
     // A Savant turn runs on the server whether or not this page listens: ask the server to end it.
     // The stream then closes by itself, after what Savant did so far is saved.
-    if (elsewhere || pending?.role === "chat") void fetch(`/api/projects/${projectId}/chat`, { method: "DELETE" }).catch(() => null);
+    if (elsewhere || (pending?.role === "chat" && pending.who !== "Writer")) void fetch(`/api/projects/${projectId}/chat`, { method: "DELETE" }).catch(() => null);
     else abort.current?.abort();
   };
   // A plan is on the table: the last thing in this tab is Savant's answer to a request made in plan mode.
@@ -442,6 +482,22 @@ export function AgentPanel(props: {
   const planReady = role === "chat" && mode === "plan" && !busy && lastShown?.kind === "assistant" && !lastShown.questions;
   // Questions wait for an answer as long as nothing was said after them.
   const openQuestions = role === "chat" && lastShown?.questions && timeline[timeline.length - 1]?.e === lastShown ? lastShown.seq : null;
+  // The page was closed while a turn was being continued: the last answer still waits for its next step.
+  const inSession = events.filter((e) => e.session === session);
+  const lastAnswer = inSession.findLast((e) => e.kind === "assistant");
+  // Parts of a handed-over paper the Writer already delivered come after Savant's answer, as proposals.
+  const written = lastAnswer ? inSession.filter((e) => e.seq > lastAnswer.seq && e.card?.kind === "draft").length : 0;
+  const nothingAfter = lastAnswer ? inSession.every((e) => e.seq <= lastAnswer.seq || e.card?.kind === "draft") : false;
+  const unfinished =
+    role === "chat" && !busy && lastAnswer && nothingAfter && (lastAnswer.handoff ? written < lastAnswer.handoff.length : lastAnswer.paused && written === 0)
+      ? lastAnswer
+      : null;
+  const resume = () => {
+    if (!unfinished) return;
+    const handoff = unfinished.handoff;
+    if (handoff) void guard("Writer", "chat", "", () => handWrite(handoff, written));
+    else void streamChat(CONTINUE, "chat", "auto", true);
+  };
   const approvePlan = () => {
     setMode("auto");
     void streamChat("[plan approved] Carry out the plan above.", "chat", "auto");
@@ -793,10 +849,12 @@ export function AgentPanel(props: {
 
         {waiting && (
           <>
-            <div className="rounded bg-[#f5f5f5] px-2 py-1.5">
-              <p className="mb-0.5 text-[11px] font-medium text-neutral-500">You</p>
-              <div className="whitespace-pre-wrap">{waiting.user}</div>
-            </div>
+            {waiting.user && (
+              <div className="rounded bg-[#f5f5f5] px-2 py-1.5">
+                <p className="mb-0.5 text-[11px] font-medium text-neutral-500">You</p>
+                <div className="whitespace-pre-wrap">{waiting.user}</div>
+              </div>
+            )}
             <div aria-live="polite">
               <p className="mb-0.5 text-[11px] font-medium text-neutral-500">{waiting.who}</p>
               {!waiting.content && (
@@ -808,6 +866,20 @@ export function AgentPanel(props: {
         )}
         {elsewhere && !pending && <p className="text-xs italic text-neutral-500">Savant is still working on your last message. Its answer appears here when it is done.</p>}
         {pending && !waiting && <p className="text-xs italic text-neutral-500">{pending.who} is working in another tab…</p>}
+        {unfinished && (
+          <div className="flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
+            <p className="min-w-0 flex-1 text-xs leading-4 text-neutral-800">
+              {unfinished.handoff
+                ? unfinished.handoff.length > 1
+                  ? `The Writer wrote ${written} of ${unfinished.handoff.length} parts.`
+                  : "The Writer has not written this yet."
+                : "Savant paused before it was done."}
+            </p>
+            <button type="button" onClick={resume} className={primaryBtn}>
+              Continue
+            </button>
+          </div>
+        )}
         {planReady && (
           <div className="flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
             <p className="min-w-0 flex-1 text-xs leading-4 text-neutral-800">Approve the plan to let Savant carry it out, or reply to change it.</p>

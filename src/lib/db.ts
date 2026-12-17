@@ -363,6 +363,12 @@ export interface TimelineEvent extends LedgerEvent {
   added?: { sid: string; title: string }[];
   /** What Savant asked the author before going on, each with the answers it suggests. */
   questions?: AuthorQuestion[];
+  /** Savant stopped at the time limit of one request; the turn is to be continued. */
+  paused?: boolean;
+  /** Savant handed the writing to the Writer, which runs in a request of its own. */
+  handoff?: { instruction: string; did: string }[];
+  /** A message the app sent by itself to continue a paused turn. */
+  auto?: boolean;
 }
 
 export interface AuthorQuestion {
@@ -392,7 +398,7 @@ export async function listTimeline(db: Db, projectId: string): Promise<TimelineE
   );
   return rows.map((e) => {
     const kind = e.kind as EventKind;
-    let meta: { role?: unknown; card?: EventCard; added?: TimelineEvent["added"]; questions?: AuthorQuestion[] } = {};
+    let meta: { role?: unknown; card?: EventCard; added?: TimelineEvent["added"]; questions?: AuthorQuestion[]; paused?: boolean; handoff?: TimelineEvent["handoff"]; auto?: boolean } = {};
     try {
       meta = JSON.parse(e.meta) as typeof meta;
     } catch {
@@ -410,6 +416,9 @@ export async function listTimeline(db: Db, projectId: string): Promise<TimelineE
       ...(meta.card?.kind ? { card: meta.card } : {}),
       ...(Array.isArray(meta.added) && meta.added.length ? { added: meta.added } : {}),
       ...(Array.isArray(meta.questions) && meta.questions.length ? { questions: meta.questions } : {}),
+      ...(meta.paused === true ? { paused: true } : {}),
+      ...(Array.isArray(meta.handoff) && meta.handoff.length && meta.handoff.every((h) => typeof h?.instruction === "string" && typeof h?.did === "string") ? { handoff: meta.handoff } : {}),
+      ...(meta.auto === true ? { auto: true } : {}),
     };
   });
 }

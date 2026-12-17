@@ -1,4 +1,4 @@
-import { runAgent, type AgentMode } from "@/lib/agents/auto";
+import { runAgent, type AgentMode, type WriterHandoff } from "@/lib/agents/auto";
 import { endTurn, startTurn, stopTurn, turnRunning } from "@/lib/agents/turns";
 import { projectAccess } from "@/lib/auth";
 import { appendEvent, loadLedger, type AuthorQuestion } from "@/lib/db";
@@ -10,6 +10,16 @@ import { hasServerKey, stream } from "@/lib/savant/client";
 import { describeError, errorResponse, isKeyError, keyFromRequest, SavantKeyError, serviceKeysFromRequest } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/** Seconds a serverless host lets one request run (Vercel). */
+export const maxDuration = 300;
+
+/**
+ * Seconds of work Savant starts in one request before it pauses and lets the next request continue.
+ * Only on a host that ends requests after a fixed time; a server of our own has no limit.
+ * A step that has started (reading a paper can take two minutes) still has to fit before the host's limit.
+ */
+const TURN_SECONDS = Number(process.env.ACADEMIC_IDE_TURN_SECONDS) || (process.env.VERCEL ? 170 : 0);
 
 const ROLE_TASK: Record<Exclude<AgentRole, "reviewer">, string> = {
   // The chat tab is Savant as an agent with tools; its task is in lib/agents/auto.
@@ -46,7 +56,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const access = await projectAccess(id);
   if (access instanceof Response) return access;
   const { db, project } = access;
-  const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number; mode?: AgentMode; did?: string };
+  const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number; mode?: AgentMode; did?: string; auto?: boolean };
   const message = body.message?.trim();
   if (!message) return Response.json({ error: "Message is empty." }, { status: 400 });
   const role = body.role && body.role in ROLE_TASK ? (body.role as Exclude<AgentRole, "reviewer">) : "chat";
@@ -62,7 +72,7 @@ export async function POST(request: Request, { params }: Ctx) {
     return Response.json({ error: "Savant is still working on the previous message in this project. Wait for it, or press Stop." }, { status: 409 });
   }
   try {
-    await appendEvent(db, id, "user", message, role === "chat" ? { role, mode } : { role }, body.session);
+    await appendEvent(db, id, "user", message, role === "chat" ? { role, mode, ...(body.auto ? { auto: true } : {}) } : { role }, body.session);
   } catch (error) {
     if (turn) endTurn(id, turn);
     throw error;
@@ -82,21 +92,25 @@ export async function POST(request: Request, { params }: Ctx) {
         };
         const added: { sid: string; title: string }[] = [];
         let questions: AuthorQuestion[] | null = null;
+        let paused = false;
+        let handoff: WriterHandoff[] | null = null;
         // A search or the Writer can be silent for minutes; keep the connection in use meanwhile.
         const beat = setInterval(() => send({ type: "ping" }), 15_000);
         let said = "";
         const save = (meta: Record<string, unknown>) =>
-          said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...(questions ? { questions } : {}), ...meta }, body.session) : null;
+          said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...(questions ? { questions } : {}), ...(paused ? { paused } : {}), ...(handoff ? { handoff } : {}), ...meta }, body.session) : null;
         try {
-          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: turn.signal })) {
+          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: turn.signal, deadline: TURN_SECONDS ? Date.now() + TURN_SECONDS * 1000 : undefined, handoff: TURN_SECONDS > 0 })) {
             if (event.type === "content") said += event.text;
             if (event.type === "sources") added.push({ sid: event.sid, title: event.title });
             if (event.type === "questions") questions = event.questions;
+            if (event.type === "paused") paused = true;
+            if (event.type === "handoff") handoff = event.handoff;
             if (event.type === "done") {
               if (!said.trim()) throw new Error("Savant returned no answer. Ask again.");
               const saved = await save({ usage: event.usage, latencyMs: event.latencyMs });
               await recordUsage(id, event.chars, event.usage?.promptTokens);
-              send({ type: "done", event: saved, usage: event.usage, latencyMs: event.latencyMs });
+              send({ type: "done", event: saved, usage: event.usage, latencyMs: event.latencyMs, paused, handoff });
             } else {
               send(event);
             }

@@ -37,7 +37,17 @@ export type AgentEvent =
   | { type: "sources"; sid: string; title: string }
   /** Savant needs the author to decide something before it goes on; the turn ends here. */
   | { type: "questions"; questions: AuthorQuestion[] }
+  /** The time one request may take is nearly used up; the turn goes on in the next request. */
+  | { type: "paused" }
+  /** The Writer has to run in a request of its own; the turn ends here. */
+  | { type: "handoff"; handoff: WriterHandoff[] }
   | { type: "done"; usage: SavantUsage | null; latencyMs: number; chars: number };
+
+/** What the Writer is asked to write when it runs in its own request. */
+export interface WriterHandoff {
+  instruction: string;
+  did: string;
+}
 
 /** Requests to the model in one turn; each can carry several function calls. */
 const MAX_ROUNDS = 30;
@@ -234,9 +244,24 @@ Produce a plan the author can approve or correct:
 Keep it compact. End by asking the author to approve the plan or change it.
 `.trim();
 
-function task(mode: AgentMode, active: { did: string; title: string } | null): string {
+/** Where one request may only run a few minutes, a whole paper does not fit in one call of the Writer. */
+const PARTS = `
+THE WRITER WORKS IN PARTS HERE: one call of the Writer may take about four minutes, which is not
+enough for a whole paper. For anything longer than about 1,200 words, call write_draft several
+times in the same step, one call per part of two or three sections, in the order of the paper
+(for an article, for example: title, abstract, keywords and introduction; then related work and
+method; then results and discussion; then conclusion and acknowledgment). Each instruction is a
+complete brief for its part: the working title and aim of the whole paper, exactly which sections
+this call writes and what each must cover, their length, the language and the journal's rules,
+which tables and figures belong to this part with their numbers (number them across the whole
+paper), and what the other parts cover so that nothing is repeated. The calls run one after the
+other and each gives the author a proposal to insert; a later part can read the earlier ones in
+the history. Your turn ends with these calls.
+`.trim();
+
+function task(mode: AgentMode, active: { did: string; title: string } | null, parts = false): string {
   const open = active ? `\n\nThe document open in the editor is ${active.did} ("${active.title}"); write there unless the author names another.` : "";
-  return (mode === "plan" ? PLAN : AUTO) + open;
+  return (mode === "plan" ? PLAN : AUTO + (parts ? `\n\n${PARTS}` : "")) + open;
 }
 
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max).trimEnd()}…` : value);
@@ -261,6 +286,13 @@ export interface AgentRun {
   /** Optional keys: Firecrawl reads pages that refuse a plain download, Scite adds citation tallies. */
   keys?: ServiceKeys;
   signal?: AbortSignal;
+  /**
+   * When the host ends a request after a fixed time (a serverless function): the moment, in ms since
+   * the epoch, after which nothing new starts. The turn then pauses and the next request continues it.
+   */
+  deadline?: number;
+  /** Do not run the Writer inside this request; end the turn and report what it has to write. */
+  handoff?: boolean;
 }
 
 export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
@@ -276,13 +308,15 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
   let searches = 0;
   let pages = 0;
   let asked: AuthorQuestion[] | null = null;
+  const handed: WriterHandoff[] = [];
+  const late = () => run.deadline !== undefined && Date.now() > run.deadline;
   let usage: SavantUsage | null = null;
   let firstChars = 0;
 
   let ledger = await loadLedger(db, project.id);
   const serialize = () => {
     const doc = ledger.documents.find((d) => d.did === run.activeDid) ?? ledger.documents[0] ?? null;
-    return serializeLedger(ledger, task(mode, doc));
+    return serializeLedger(ledger, task(mode, doc, run.handoff));
   };
   let serialized = serialize();
 
@@ -395,6 +429,13 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       const wanted = String(args.document ?? "").trim();
       const doc = ledger.documents.find((d) => d.did === wanted) ?? ledger.documents.find((d) => d.did === run.activeDid) ?? ledger.documents[0];
       if (!doc) return { result: "Not written: the project has no draft document.", step: "" };
+      if (run.handoff) {
+        handed.push({ instruction: String(args.instruction ?? ""), did: doc.did });
+        return {
+          result: "The Writer writes it next, in a request of its own. Your turn ends with this step.",
+          step: `Handed ${handed.length > 1 ? `part ${handed.length} of ` : ""}“${doc.title}” to the Writer.`,
+        };
+      }
       const proposal = await proposeDraft(agentRun, String(args.instruction ?? ""), doc.did);
       yield { type: "draft", proposal, docTitle: doc.title };
       const cited = proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.citations.length, 0), 0);
@@ -431,7 +472,16 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
   };
   const gap = () => (!tail || tail === "\n\n" ? "" : tail.endsWith("\n") ? "\n" : "\n\n");
 
+  const pause = function* (): Generator<AgentEvent> {
+    yield say(`${gap()}(The time for one request is used up. Savant continues in the next one.)`);
+    yield { type: "paused" };
+  };
+
   for (let round = 0; ; round += 1) {
+    if (round > 0 && late()) {
+      yield* pause();
+      break;
+    }
     const last = round >= MAX_ROUNDS - 1;
     const chars = serialized.chars.total + exchange.reduce((n, m) => n + JSON.stringify(m).length, 0);
     firstChars ||= chars;
@@ -469,9 +519,14 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
 
     exchange.push({ role: "assistant", content: content || null, tool_calls: calls });
     let changed = false;
+    let paused = false;
     for (const call of calls) {
       // The author pressed Stop: what is done stays, nothing new starts.
       run.signal?.throwIfAborted();
+      if (late()) {
+        paused = true;
+        break;
+      }
       let outcome: { result: string; step: string; changed?: boolean };
       try {
         outcome = yield* execute(call);
@@ -483,6 +538,14 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       if (outcome.step) yield say(`${tail.endsWith("\n") || !tail ? "" : "\n\n"}› ${outcome.step}\n`);
       exchange.push({ role: "tool", tool_call_id: call.id, content: outcome.result });
       changed ||= Boolean(outcome.changed);
+    }
+    if (handed.length) {
+      yield { type: "handoff", handoff: handed };
+      break;
+    }
+    if (paused) {
+      yield* pause();
+      break;
     }
     // The author has to answer before anything else happens. The questions are part of what Savant said,
     // so later turns read them in the history.

@@ -7,6 +7,9 @@ import { errorResponse, keyFromRequest } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/** Seconds a serverless host lets one request run (Vercel). */
+export const maxDuration = 300;
+
 /** Contradiction scan over the entire ledger in a single Savant request. */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;

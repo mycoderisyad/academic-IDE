@@ -6,6 +6,9 @@ import { errorResponse, keyFromRequest, SavantKeyError } from "@/lib/savant/key"
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/** Seconds a serverless host lets one request run (Vercel). The Writer needs all of them for a whole paper. */
+export const maxDuration = 300;
+
 interface Body {
   action?: "write" | "support" | "card";
   /** card: the event whose proposal the author inserted or discarded. */
@@ -17,6 +20,8 @@ interface Body {
   did?: string;
   /** support: the sentence that needs evidence. */
   claim?: string;
+  /** write: Savant handed the writing over; the proposal belongs to its tab and the request is already on record. */
+  from?: "chat";
   /** Chat session the request and its answer are shown under. */
   session?: number;
 }
@@ -52,6 +57,7 @@ export async function POST(request: Request, { params }: Ctx) {
     if (body.action === "write") {
       const instruction = body.instruction?.trim();
       if (!instruction || !body.did) return Response.json({ error: "Instruction and document are required." }, { status: 400 });
+      if (body.from === "chat") return Response.json(await proposeDraft({ ...run, tab: "chat" }, instruction, body.did));
       await appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
       return Response.json(await proposeDraft({ ...run, tab: "writer" }, instruction, body.did));
     }
