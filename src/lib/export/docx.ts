@@ -3,6 +3,7 @@ import {
   Document,
   Footer,
   HeadingLevel,
+  ImageRun,
   LevelFormat,
   Math as DocxMath,
   MathFraction,
@@ -49,6 +50,8 @@ export interface ExportInput {
   style: CitationStyle;
   pageSetup: { size: "A4" | "Letter" | "Legal"; orientation: "portrait" | "landscape"; margin: number };
   referencesTitle: string;
+  /** Level 1 headings stay as typed instead of in capitals. */
+  plainTitle?: boolean;
 }
 
 const PAPER_MM = { A4: [210, 297], Letter: [215.9, 279.4], Legal: [215.9, 355.6] } as const;
@@ -65,6 +68,24 @@ interface Ctx {
   sources: Map<string, CiteSource>;
   numbers: Map<string, number>;
   style: CitationStyle;
+  plainTitle: boolean;
+}
+
+/**
+ * A picture stored in the document as a PNG data address (the figures the
+ * Writer draws). Pictures that only link to an address on the web are not
+ * fetched and are left out of the Word file.
+ */
+function picture(node: Node): ImageRun | null {
+  const m = String(node.attrs?.src ?? "").match(/^data:image\/png;base64,(.+)$/);
+  if (!m) return null;
+  const data = Buffer.from(m[1], "base64");
+  // A PNG states its size in the IHDR chunk: width at byte 16, height at byte 20.
+  if (data.length < 24) return null;
+  const natural = { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  const width = Math.min(Number(node.attrs?.width) || natural.width, 600);
+  const height = Math.round((width * natural.height) / Math.max(1, natural.width));
+  return new ImageRun({ type: "png", data, transformation: { width, height } });
 }
 
 /** LaTeX as a Word equation (editable in Word's equation editor). */
@@ -168,7 +189,7 @@ function blocks(nodes: Node[] | undefined, ctx: Ctx, list?: { ordered: boolean; 
               font: FONT,
               color: "000000",
               size: level === 1 ? 28 : 24,
-              allCaps: level === 1,
+              allCaps: level === 1 && !ctx.plainTitle,
             }),
           }),
         );
@@ -179,7 +200,8 @@ function blocks(nodes: Node[] | undefined, ctx: Ctx, list?: { ordered: boolean; 
           new Paragraph({
             alignment: align ?? AlignmentType.JUSTIFIED,
             spacing: { line: 360 },
-            indent: list ? undefined : { firstLine: convertMillimetersToTwip(12.7) },
+            // Centred lines (captions) start at the margin.
+            indent: list || align === AlignmentType.CENTER ? undefined : { firstLine: convertMillimetersToTwip(12.7) },
             bullet: list && !list.ordered ? { level: list.level } : undefined,
             numbering: list?.ordered ? { reference: "ordered", level: list.level } : undefined,
             children: runs(node.content, ctx),
@@ -210,6 +232,11 @@ function blocks(nodes: Node[] | undefined, ctx: Ctx, list?: { ordered: boolean; 
       case "horizontalRule":
         out.push(new Paragraph({ children: [new PageBreak()] }));
         break;
+      case "image": {
+        const image = picture(node);
+        if (image) out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 160, after: 60 }, keepNext: true, children: [image] }));
+        break;
+      }
       case "table":
         out.push(
           new Table({
@@ -244,7 +271,7 @@ function blocks(nodes: Node[] | undefined, ctx: Ctx, list?: { ordered: boolean; 
 export async function exportDocx(input: ExportInput): Promise<Buffer> {
   const cited = input.documents.flatMap((d) => citedSids(d.contentJson));
   const { entries, numbers } = buildBibliography(input.style, input.sources, cited);
-  const ctx: Ctx = { sources: new Map(input.sources.map((s) => [s.sid, s])), numbers, style: input.style };
+  const ctx: Ctx = { sources: new Map(input.sources.map((s) => [s.sid, s])), numbers, style: input.style, plainTitle: Boolean(input.plainTitle) };
 
   const chapters = input.documents.map((doc) => ({
     numbering: doc.numbering ?? "arabic",
@@ -259,7 +286,7 @@ export async function exportDocx(input: ExportInput): Promise<Buffer> {
         heading: HeadingLevel.HEADING_1,
         alignment: AlignmentType.CENTER,
         spacing: { before: 240, after: 240, line: 360 },
-        children: [new TextRun({ text: input.referencesTitle, bold: true, font: FONT, color: "000000", size: 28, allCaps: true })],
+        children: [new TextRun({ text: input.referencesTitle, bold: true, font: FONT, color: "000000", size: 28, allCaps: !input.plainTitle })],
       }),
     );
     for (const entry of entries) {

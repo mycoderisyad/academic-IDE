@@ -50,6 +50,11 @@ body {
   text-transform: uppercase;
 }
 
+/* Formats whose title is set as typed (IEEE, APA, journal article). */
+.plain-title .sheet .sheet-content h1 {
+  text-transform: none;
+}
+
 .sheet .sheet-content h2 {
   font-size: 12pt;
 }
@@ -119,8 +124,15 @@ body {
 }
 
 .sheet .sheet-content img {
+  display: block;
   max-width: 100%;
   height: auto;
+  margin: 0.8em auto 0.3em;
+}
+
+/* Centred lines (captions, author lines) start at the margin, not at the paragraph indent. */
+.sheet .sheet-content p[style*="center"] {
+  text-indent: 0;
 }
 
 /* A manual page break, shown as a dashed rule on screen. */

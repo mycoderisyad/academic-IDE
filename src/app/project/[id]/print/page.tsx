@@ -5,7 +5,7 @@ import { currentUser } from "@/lib/auth";
 import { buildBibliography, inText, type CitationStyle } from "@/lib/citations/format";
 import { getDb, getProject, listDocuments, loadSources } from "@/lib/db";
 import { citedSids, type Node } from "@/lib/doc/tiptap";
-import { referencesTitle } from "@/lib/templates";
+import { plainTitle, referencesTitle } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +77,7 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
     .join("\n");
 
   return (
-    <div className="print-root">
+    <div className={`print-root ${plainTitle(project.template) ? "plain-title" : ""}`}>
       <style>{`
         @page { size: ${size}${setup.orientation === "landscape" ? " landscape" : ""}; margin: ${marginY.toFixed(3)}px ${marginX.toFixed(3)}px; }
         html { counter-reset: ${runs.map((_, k) => `run${k}`).join(" ") || "none"}; }

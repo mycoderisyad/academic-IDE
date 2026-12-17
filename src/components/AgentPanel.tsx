@@ -3,11 +3,14 @@
 import { History, KeyRound, PanelRight, Plus, Square, SquarePen } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
-import { blocksToNodes, type CitationAttrs } from "@/lib/doc/tiptap";
-import type { TimelineEvent } from "@/lib/db";
+import { QUESTIONS_HEAD } from "@/lib/agents/questions";
+import type { FigureSpec } from "@/lib/doc/figure";
+import { blocksToNodes, type CitationAttrs, type Picture } from "@/lib/doc/tiptap";
+import type { AuthorQuestion, TimelineEvent } from "@/lib/db";
 import { getTemplate, templateHeading, titlePlaceholders } from "@/lib/templates";
 import { keyHeaders, useStoredKey } from "./apiKey";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { figureDataUrl, figurePicture } from "./figure";
 import { chipClass, Markdown, WithRefs, type OpenSource } from "./Markdown";
 import { leaveIfSignedOut } from "./session";
 import type { EditorHandle } from "./DocEditor";
@@ -25,8 +28,8 @@ const ROLES: { id: Role; label: string; does: string; placeholder: string }[] = 
   {
     id: "chat",
     label: "Savant",
-    does: "Ask, plan, look for sources or have a section written, in your own words. Savant works out what the request needs and does it.",
-    placeholder: "Ask a question, ask for sources on a topic, or ask for a section…",
+    does: "Ask, plan, look for sources or have a whole paper written, in your own words. Savant works out what the request needs, asks you when a decision is yours, and does it.",
+    placeholder: "Ask a question, ask for sources on a topic, or ask for a section or a whole paper…",
   },
   {
     id: "researcher",
@@ -78,7 +81,7 @@ type Card =
       kind: "draft";
       did: string;
       docTitle: string;
-      proposal: Pick<DraftProposal, "summary" | "blocks" | "droppedCitations">;
+      proposal: Pick<DraftProposal, "summary" | "blocks" | "droppedCitations"> & { droppedFigures?: number };
       status: "open" | "inserted" | "discarded";
     }
   | {
@@ -99,6 +102,57 @@ interface CardState {
   did?: string;
   insertAt?: number;
   inserted?: number[];
+}
+
+/**
+ * The questions Savant asked before going on. Each has its suggested answers
+ * as buttons; an own answer is typed in the message box as usual.
+ */
+function Questions(props: { questions: AuthorQuestion[]; disabled: boolean; onAnswer: (message: string) => void }) {
+  const { questions } = props;
+  const [picked, setPicked] = useState<Record<number, string>>({});
+  const complete = questions.every((_, i) => picked[i]);
+  const message = () => questions.map((q, i) => (questions.length > 1 ? `${i + 1}. ${q.question}\n   ${picked[i]}` : picked[i])).join("\n");
+  return (
+    <section className="mt-2 rounded border border-neutral-300" aria-label="Questions from Savant">
+      <p className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1 text-[11px] font-medium text-neutral-500">
+        Savant needs your decision · pick an answer, or type your own below
+      </p>
+      <div className="space-y-3 px-2 py-2">
+        {questions.map((q, i) => (
+          <fieldset key={i} disabled={props.disabled}>
+            <legend className="mb-1 text-neutral-900">
+              {questions.length > 1 && <span className="text-neutral-500">{i + 1}. </span>}
+              {q.question}
+            </legend>
+            <div className="flex flex-col gap-1">
+              {q.options.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={picked[i] === option}
+                  onClick={() => (questions.length === 1 ? props.onAnswer(option) : setPicked((all) => ({ ...all, [i]: option })))}
+                  className={`rounded border px-2 py-1 text-left text-xs leading-4 disabled:opacity-40 ${
+                    picked[i] === option ? "border-[#171717] bg-[#171717] text-white" : "border-neutral-300 text-neutral-800 hover:bg-neutral-100"
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+      </div>
+      {questions.length > 1 && (
+        <footer className="flex items-center gap-2 border-t border-neutral-200 px-2 py-1.5">
+          <button type="button" className={primaryBtn} disabled={!complete || props.disabled} onClick={() => props.onAnswer(message())}>
+            Send answers
+          </button>
+          {!complete && <span className="text-[11px] text-neutral-500">Answer every question to continue.</span>}
+        </footer>
+      )}
+    </section>
+  );
 }
 
 export interface AgentPanelHandle {
@@ -271,14 +325,23 @@ export function AgentPanel(props: {
     else if (role === "chat" || role === "researcher") void streamChat(message, role);
   }
 
-  function insertDraft(card: Extract<Card, { kind: "draft" }>) {
+  async function insertDraft(card: Extract<Card, { kind: "draft" }>) {
     const editor = getEditor(card.did);
     if (!editor) {
       setError(`“${card.docTitle}” is not open. Open the document, then press Insert again.`);
       return;
     }
+    // Figures are drawn here and go into the document as pictures.
+    const pictures = new Map<FigureSpec, Picture>();
+    for (const block of card.proposal.blocks) {
+      if (block.type === "figure" && block.figure) pictures.set(block.figure, await figurePicture(block.figure));
+    }
     editor.insertBlocks(
-      blocksToNodes(card.proposal.blocks, (level, title) => templateHeading(getTemplate(props.template), level, title)),
+      blocksToNodes(
+        card.proposal.blocks,
+        (level, title) => templateHeading(getTemplate(props.template), level, title),
+        (figure) => pictures.get(figure) ?? null,
+      ),
       titlePlaceholders(props.template),
     );
     settle(card.seq, "inserted");
@@ -323,7 +386,10 @@ export function AgentPanel(props: {
   );
   const stop = () => abort.current?.abort();
   // A plan is on the table: the last thing in this tab is Savant's answer to a request made in plan mode.
-  const planReady = role === "chat" && mode === "plan" && !busy && shown[shown.length - 1]?.kind === "assistant";
+  const lastShown = shown[shown.length - 1];
+  const planReady = role === "chat" && mode === "plan" && !busy && lastShown?.kind === "assistant" && !lastShown.questions;
+  // Questions wait for an answer as long as nothing was said after them.
+  const openQuestions = role === "chat" && lastShown?.questions && timeline[timeline.length - 1]?.e === lastShown ? lastShown.seq : null;
   const approvePlan = () => {
     setMode("auto");
     void streamChat("[plan approved] Carry out the plan above.", "chat", "auto");
@@ -500,8 +566,18 @@ export function AgentPanel(props: {
                   <WithRefs text={e.content} onOpenSource={onOpenSource} />
                 </div>
               ) : (
-                <Markdown text={e.content} onOpenSource={onOpenSource} />
+                <Markdown text={e.questions ? e.content.split(`\n${QUESTIONS_HEAD}`)[0].split(QUESTIONS_HEAD)[0] : e.content} onOpenSource={onOpenSource} />
               )}
+              {e.questions &&
+                (e.seq === openQuestions ? (
+                  <Questions questions={e.questions} disabled={busy} onAnswer={(message) => void streamChat(message, "chat")} />
+                ) : (
+                  <ol className="mt-1 list-decimal pl-5 text-neutral-600">
+                    {e.questions.map((q, i) => (
+                      <li key={i}>{q.question}</li>
+                    ))}
+                  </ol>
+                ))}
               {e.added && (
                 <div className="mt-2 rounded border border-neutral-300">
                   <p className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1 text-[11px] font-medium text-neutral-500">
@@ -549,7 +625,38 @@ export function AgentPanel(props: {
                       {b.sentences.map((s) => s.text).join(" ")}
                     </p>
                   ) : (
-                    <p key={i}>
+                    <div key={i} className={b.type === "paragraph" ? "" : "rounded border border-neutral-200 p-1.5"}>
+                      {b.type === "table" && b.table && (
+                        <div className="mb-1 overflow-auto">
+                          <table className="w-full border-collapse font-sans text-[11px] leading-4">
+                            <thead>
+                              <tr>
+                                {b.table.header.map((cell, k) => (
+                                  <th key={k} className="border border-neutral-300 bg-[#fafafa] px-1 py-0.5 text-left font-medium">
+                                    {cell}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {b.table.rows.map((row, r) => (
+                                <tr key={r}>
+                                  {row.map((cell, k) => (
+                                    <td key={k} className="border border-neutral-300 px-1 py-0.5 align-top">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {b.type === "figure" && b.figure && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={figureDataUrl(b.figure)} alt="" className="mx-auto mb-1 block w-full max-w-sm" />
+                      )}
+                    <p>
                       {b.sentences.map((s, k) => (
                         <span key={k}>
                           {s.text}
@@ -567,13 +674,14 @@ export function AgentPanel(props: {
                         </span>
                       ))}
                     </p>
+                    </div>
                   ),
                 )}
               </div>
               <footer className="flex items-center gap-1.5 border-t border-neutral-200 px-2 py-1.5">
                 {card.status === "open" ? (
                   <>
-                    <button type="button" className={primaryBtn} onClick={() => insertDraft(card)}>
+                    <button type="button" className={primaryBtn} onClick={() => void insertDraft(card)}>
                       Insert
                     </button>
                     <button
@@ -590,6 +698,7 @@ export function AgentPanel(props: {
                 <span className="ml-auto text-[11px] text-neutral-500">
                   {card.proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.citations.length, 0), 0)} citations verified
                   {card.proposal.droppedCitations > 0 && `, ${card.proposal.droppedCitations} removed (quote not found)`}
+                  {(card.proposal.droppedFigures ?? 0) > 0 && `, ${card.proposal.droppedFigures} table/figure removed (values not in a quote)`}
                 </span>
               </footer>
             </section>

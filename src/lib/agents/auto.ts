@@ -1,5 +1,5 @@
 import type OpenAI from "openai";
-import { addSource, loadLedger, type Db, type NewSource, type ProjectRow } from "../db";
+import { addSource, loadLedger, type AuthorQuestion, type Db, type NewSource, type ProjectRow } from "../db";
 import { estimateTokens, planBudget } from "../ledger/budget";
 import { serializeLedger, sha256 } from "../ledger/serialize";
 import { projectCalibration } from "../project";
@@ -11,6 +11,7 @@ import { sciteTallies, type Tally } from "../sources/scite";
 import { openAlex } from "../sources/openalex";
 import type { SourceCandidate } from "../sources/types";
 import { proposeDraft, proposeSupport } from "./actions";
+import { QUESTIONS_HEAD } from "./questions";
 
 /**
  * Savant as one agent. The author writes what they want in plain words and
@@ -34,12 +35,20 @@ export type AgentEvent =
   | { type: "support"; result: Awaited<ReturnType<typeof proposeSupport>> }
   /** Savant added a source. */
   | { type: "sources"; sid: string; title: string }
+  /** Savant needs the author to decide something before it goes on; the turn ends here. */
+  | { type: "questions"; questions: AuthorQuestion[] }
   | { type: "done"; usage: SavantUsage | null; latencyMs: number; chars: number };
 
 /** Requests to the model in one turn; each can carry several function calls. */
-const MAX_ROUNDS = 14;
-const MAX_SEARCHES = 6;
-const MAX_ADDED = 6;
+const MAX_ROUNDS = 30;
+const MAX_SEARCHES = 12;
+// Every source is read in full on every request. The window holds about four million tokens,
+// which is room for the literature of a whole paper, so one turn may collect that much.
+const MAX_ADDED = 20;
+const MAX_PAGES = 4;
+/** Characters of a page handed to the model by read_page. */
+const PAGE_CHARS = 40_000;
+const MAX_QUESTIONS = 4;
 
 type Tool = OpenAI.Chat.Completions.ChatCompletionTool;
 
@@ -94,9 +103,49 @@ const WEB = tool(
   { query: { type: "string", description: "The search query." } },
 );
 
+const READ = tool(
+  "read_page",
+  "Read a web page without adding it to the project: a journal's author guidelines, a call for papers, a formatting template. Use it for rules the text must follow, not for evidence; what you read here cannot be cited. Returns the text of the page.",
+  { url: { type: "string", description: "The address of the page." } },
+);
+
+const ASK: Tool = {
+  type: "function",
+  function: {
+    name: "ask_author",
+    description:
+      "Ask the author to decide something before you start a large piece of work. The author sees each question with your options as buttons and can also type an own answer. Calling this ends your turn; you continue when the answer arrives. Ask everything you need in one call.",
+    strict: true,
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      required: ["questions"],
+      properties: {
+        questions: {
+          type: "array",
+          description: `One to ${MAX_QUESTIONS} questions, each about one decision that changes the result.`,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["question", "options"],
+            properties: {
+              question: { type: "string", description: "The question, short, in the author's language." },
+              options: {
+                type: "array",
+                items: { type: "string" },
+                description: "Two to four concrete answers, specific to this topic. Put the one you recommend first and end it with \"(recommended)\" in the author's language.",
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 /** search_web needs a Firecrawl key, so it is offered only when there is one. */
 const toolsFor = (mode: AgentMode, web: boolean): Tool[] =>
-  mode === "plan" ? [SEARCH, ...(web ? [WEB] : [])] : [SEARCH, ...(web ? [WEB] : []), ADD, WRITE, EVIDENCE];
+  mode === "plan" ? [ASK, SEARCH, ...(web ? [WEB] : []), READ] : [ASK, SEARCH, ...(web ? [WEB] : []), READ, ADD, WRITE, EVIDENCE];
 
 const COMMON = `
 You are Savant, the author's research partner in this writing workspace. Reply to the latest user
@@ -112,6 +161,26 @@ another tab or tool.
 - Cite project sources by id, e.g. (s0012), and quote verbatim when a fact matters.
 - Never invent a source, an id, a quote, a DOI or a search result. Only works returned by
   search_papers or already in the sources block exist for you.
+- Never invent the author's own data, experiments, participants or results. A paper the author
+  has no data for is a review of the literature. If the author wants a paper that reports own
+  research, the data and results must come from the author.
+
+Short requests. The author often writes one line ("write a journal article about X"). Before a
+large piece of work (a whole paper, a chapter, a literature base for a new topic), check what
+is still open and would change the result:
+  - the kind of paper: a literature review, original research with the author's own data, or a
+    proposal without results yet;
+  - the angle or research question, when the topic allows several;
+  - the language, the target journal or format, and the length.
+What the history, the template of the document or the draft already settles is not open. When
+something is open, call ask_author once: at most ${MAX_QUESTIONS} questions, each with two to four concrete
+options that fit this topic (real candidate angles, not "option A"), your recommendation first.
+Write questions and options for the author: plain words, no ids such as d01 or s0003. Say in one
+sentence before the questions why you ask. After the author has answered, do not ask again:
+decide the rest yourself and say in one line what you assumed. A small or precise request (a question, a paragraph, one section with a clear
+brief) is done without asking.
+- When the author names a journal or a conference, find its author guidelines (search_web when
+  you have it, then read_page) and follow them: structure, length, abstract, reference style.
 `.trim();
 
 const AUTO = `
@@ -121,14 +190,26 @@ What you can do yourself:
 - Questions and discussion: answer from the project material.
 - Sources: search_papers finds open-access literature, add_source puts the full text of a work in
   the project. When the author asks you to find sources, or asks for text on a topic the project has
-  no sources for, search and add the most relevant works yourself (three to five good ones are
-  better than many; at most ${MAX_ADDED} per turn). Some publishers refuse the download: when
-  add_source fails, try another work. General knowledge is not a source.
-- Search sparingly: you have ${MAX_SEARCHES} searches per turn (search_papers and search_web together). Two or three well-chosen queries are
-  usually enough; then add the best matches instead of hunting for a perfect one. An everyday
-  question seldom has a paper with that title: look for reviews of the science behind it.
+  no sources for, search and add the most relevant works yourself. Some publishers refuse the
+  download: when add_source fails, try another work. General knowledge is not a source.
+- How many sources: every source is read in full on every request, and the context window holds
+  about four million tokens, so breadth costs nothing. One section needs three to five good
+  works. A whole paper needs the literature a reviewer expects: aim for twelve to twenty works
+  (at most ${MAX_ADDED} per turn) that together cover the background, the main findings, the methods,
+  results that disagree, and recent work. Count what the project already has. Call add_source
+  for several works in one step.
+- Searching: you have ${MAX_SEARCHES} searches per turn (search_papers and search_web together). Use a
+  different query for each part of the topic instead of rewording one. An everyday question
+  seldom has a paper with that title: look for reviews of the science behind it.
 - Writing: when the author wants text in the draft, call write_draft. Do not paste draft prose into
   your reply. If the topic has no sources yet, add sources first, then write.
+- A whole paper is written with one write_draft call whose instruction is a complete brief: the
+  kind of paper and its working title, what each section must cover and argue, the length (a
+  journal article runs to 4,000 to 6,000 words unless the author or the journal says otherwise),
+  the language, the journal's rules you found, and the tables and figures you expect (for
+  example a table that summarises the reviewed studies, a chart of values the sources report,
+  a flow diagram of the method or the selection of the literature). The Writer draws them from
+  the sources. A thesis or book is written one chapter per call.
 - One sentence that needs a citation: find_evidence.
 
 After your tool calls, close with two or three sentences: what you did, what was not possible, and
@@ -141,12 +222,15 @@ ${COMMON}
 PLAN MODE: do not change the project. You cannot add sources or write into the draft in this mode,
 and you must not write draft prose in your reply.
 
+When a decision the plan depends on is open, call ask_author first and plan after the answer.
+
 Produce a plan the author can approve or correct:
-1. The question or goal as you understand it, and anything you need the author to decide.
+1. The question or goal as you understand it, and what you assumed.
 2. The sources: what the project already has, and what is missing. Use search_papers to list real
    candidate works, each with its id, authors, year and why it is needed.
 3. The steps you will take in order once the plan is approved: which works you will add, which
-   sections you will write and into which document.
+   sections you will write and into which document, with the length of each and the tables and
+   figures you expect.
 Keep it compact. End by asking the author to approve the plan or change it.
 `.trim();
 
@@ -190,6 +274,8 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
   const exchange: SavantMessage[] = [];
   let added = 0;
   let searches = 0;
+  let pages = 0;
+  let asked: AuthorQuestion[] | null = null;
   let usage: SavantUsage | null = null;
   let firstChars = 0;
 
@@ -202,11 +288,39 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
 
   /** Run one function call. Returns what the model is told, and what the author is shown. */
   async function* execute(call: ToolCall): AsyncGenerator<AgentEvent, { result: string; step: string; changed?: boolean }> {
-    let args: Record<string, string>;
+    let args: Record<string, unknown>;
     try {
-      args = JSON.parse(call.function.arguments || "{}") as Record<string, string>;
+      args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
     } catch {
       return { result: "Error: the arguments were not valid JSON.", step: "" };
+    }
+
+    if (call.function.name === "ask_author") {
+      const questions = (Array.isArray(args.questions) ? args.questions : [])
+        .map((q) => {
+          const one = (q ?? {}) as { question?: unknown; options?: unknown };
+          return {
+            question: String(one.question ?? "").trim(),
+            options: (Array.isArray(one.options) ? one.options : []).map((o) => String(o ?? "").trim()).filter(Boolean).slice(0, 4),
+          };
+        })
+        .filter((q) => q.question)
+        .slice(0, MAX_QUESTIONS);
+      if (!questions.length) return { result: "Error: no question was given.", step: "" };
+      asked = questions;
+      return { result: "The author sees the questions now. Your turn ends here.", step: "" };
+    }
+
+    if (call.function.name === "read_page") {
+      const url = String(args.url ?? "").trim();
+      if (!/^https?:\/\//i.test(url)) return { result: "Error: give the full address of the page, starting with https://.", step: "" };
+      if (pages >= MAX_PAGES) return { result: `Not read: the limit of ${MAX_PAGES} pages per turn is reached.`, step: "" };
+      pages += 1;
+      const page = await readLink(url, run.keys?.firecrawl);
+      return {
+        result: `Text of ${page.url ?? url} (not a source of the project; do not cite it):\n\n${clip(page.text, PAGE_CHARS)}`,
+        step: `Read ${clip(page.url ?? url, 90)}.`,
+      };
     }
 
     if (call.function.name === "search_papers") {
@@ -215,7 +329,7 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
         return { result: `Not searched: the limit of ${MAX_SEARCHES} searches per turn is reached. Work with the results you have.`, step: "" };
       }
       searches += 1;
-      const page = await openAlex.search(query, { pageSize: 10 });
+      const page = await openAlex.search(query, { pageSize: 15 });
       for (const c of page.candidates) found.set(c.ref, c);
       const tallies = await sciteTallies(page.candidates.map((c) => c.doi ?? ""), run.keys?.scite);
       const list = page.candidates.map((c) => describe(c, tallies.get(c.doi?.toLowerCase() ?? ""))).join("\n\n");
@@ -284,9 +398,12 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       const proposal = await proposeDraft(agentRun, String(args.instruction ?? ""), doc.did);
       yield { type: "draft", proposal, docTitle: doc.title };
       const cited = proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.citations.length, 0), 0);
+      const count = (type: string) => proposal.blocks.filter((b) => b.type === type).length;
+      const words = proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.text.split(/\s+/).filter(Boolean).length, 0), 0);
+      const shown = [count("table") && `${count("table")} table${count("table") === 1 ? "" : "s"}`, count("figure") && `${count("figure")} figure${count("figure") === 1 ? "" : "s"}`].filter(Boolean).join(", ");
       return {
-        result: `The author now has the proposal for ${doc.did} ("${doc.title}") with an Insert button: ${proposal.blocks.length} blocks, ${cited} verified citations, ${proposal.droppedCitations} citations removed because the passage was not found. It is recorded in the history. Writer's summary: ${proposal.summary}`,
-        step: `Wrote a proposal for “${doc.title}” (${cited} verified citations).`,
+        result: `The author now has the proposal for ${doc.did} ("${doc.title}") with an Insert button: about ${words} words, ${count("table")} tables, ${count("figure")} figures, ${cited} verified citations, ${proposal.droppedCitations} citations removed because the passage was not found, ${proposal.droppedFigures} tables or figures removed because their values were not in a quoted passage. It is recorded in the history. Writer's summary: ${proposal.summary}`,
+        step: `Wrote a proposal for “${doc.title}” (${cited} verified citations${shown ? `, ${shown}` : ""}).`,
         changed: true,
       };
     }
@@ -366,6 +483,14 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       if (outcome.step) yield say(`${tail.endsWith("\n") || !tail ? "" : "\n\n"}› ${outcome.step}\n`);
       exchange.push({ role: "tool", tool_call_id: call.id, content: outcome.result });
       changed ||= Boolean(outcome.changed);
+    }
+    // The author has to answer before anything else happens. The questions are part of what Savant said,
+    // so later turns read them in the history.
+    if (asked) {
+      const questions: AuthorQuestion[] = asked;
+      yield say(`${gap()}${QUESTIONS_HEAD}\n${questions.map((q, i) => `${i + 1}. ${q.question}${q.options.map((o) => `\n   - ${o}`).join("")}`).join("\n")}`);
+      yield { type: "questions", questions };
+      break;
     }
     // Near the end of the turn, tell the model, so the text the author asked for still gets written.
     const left = MAX_ROUNDS - 1 - round;

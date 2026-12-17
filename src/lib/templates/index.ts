@@ -28,6 +28,8 @@ export interface Template {
   pageSetup?: { size: "A4" | "Letter" | "Legal"; orientation: "portrait" | "landscape"; margin: number };
   /** Heading levels that are centred in this format. */
   centered?: (1 | 2 | 3)[];
+  /** Level 1 headings stay as typed. Without this they are shown in capitals, as a thesis sets its chapter titles. */
+  plainTitle?: boolean;
   /** Heading of the generated reference list. */
   referencesTitle?: string;
   /** Conventions of the format, given to the Writer with every request. */
@@ -111,6 +113,7 @@ export const TEMPLATES: Template[] = [
     description: "IMRaD structure in a single document. APA citations.",
     citationStyle: "apa",
     pageSetup: A4,
+    plainTitle: true,
     guide: [
       "IMRaD structure: Introduction, Methods, Results, Discussion, Conclusion. Section headings are level 2 with Arabic numbers (2. Methods); subsections are level 3 numbered 2.1.",
       "The abstract is one paragraph of at most 250 words without citations.",
@@ -138,12 +141,15 @@ export const TEMPLATES: Template[] = [
     citationStyle: "ieee",
     pageSetup: { size: "Letter", orientation: "portrait", margin: 1.9 },
     centered: [1, 2],
+    plainTitle: true,
     referencesTitle: "REFERENCES",
     guide: [
-      "Level 1 is only the paper title. Section headings are level 2: a Roman numeral, a period, and the title in capitals (III. METHOD). Subsections are level 3: a capital letter, a period, and the title in title case (A. Data Collection).",
+      "Level 1 is only the paper title, in title case (capitals and lowercase), never all capitals. Section headings are level 2: a Roman numeral, a period, and the title in capitals (III. METHOD). Subsections are level 3: a capital letter, a period, and the title in title case (A. Data Collection).",
       "Acknowledgment and References headings carry no numeral.",
       "The abstract is a single paragraph of 150 to 250 words that begins with \"Abstract—\", with no citations, abbreviations left undefined, or displayed equations. It is followed by one paragraph that begins with \"Index Terms—\" and lists terms in alphabetical order, only the first capitalised.",
       "Refer to sections as Section II or Section III-A. Concise technical English; define every abbreviation at first use.",
+      "Tables are numbered with Roman numerals and their caption stands above the table in capitals: \"TABLE I\" followed by the title. Figure captions stand below the figure and begin with \"Fig. 1.\". In the text write \"Fig. 1\" (also at the start of a sentence) and \"Table I\".",
+      "Equations are numbered consecutively and referred to as (1), not Eq. (1). A conclusion does not repeat the abstract.",
     ].join("\n"),
     chapters: [
       {
@@ -170,6 +176,7 @@ export const TEMPLATES: Template[] = [
     citationStyle: "apa",
     pageSetup: LETTER,
     centered: [1],
+    plainTitle: true,
     referencesTitle: "References",
     guide: [
       "Headings are not numbered. Level 1 is centred, bold, title case (Method, Results, Discussion). Level 2 is flush left, bold, title case (Participants). Level 3 is flush left, bold italic, title case.",
@@ -200,6 +207,7 @@ export const TEMPLATES: Template[] = [
     description: "Report or essay with Harvard (author-date) citations and a reference list. Harvard has no single official manual; this follows the common university form. A4.",
     citationStyle: "harvard",
     pageSetup: A4,
+    plainTitle: true,
     referencesTitle: "Reference List",
     guide: [
       "Section headings are level 2 with Arabic numbers (2. Literature Review); subsections are level 3 numbered 2.1. Level 1 is only the title.",
@@ -283,6 +291,9 @@ export function titlePlaceholders(templateId: string): string[] {
     .filter(([level, value]) => level === 1 && stand.test(value))
     .map(([, value]) => value);
 }
+
+/** True when level 1 headings of this template are shown as typed, not in capitals. */
+export const plainTitle = (templateId: string): boolean => Boolean(getTemplate(templateId).plainTitle);
 
 export const referencesTitle = (templateId: string): string => getTemplate(templateId).referencesTitle ?? "References";
 

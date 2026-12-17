@@ -13,6 +13,8 @@ interface Project {
   created_at: string;
 }
 
+const rowBtn =
+  "shrink-0 rounded border border-neutral-300 px-2 py-0.5 text-xs text-neutral-700 hover:bg-neutral-100 disabled:opacity-40";
 
 export default function Home() {
   const router = useRouter();
@@ -21,6 +23,32 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const [template, setTemplate] = useState("blank");
   const [busy, setBusy] = useState(false);
+  /** The project being renamed, and the name typed so far. */
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function rename() {
+    if (!renaming) return;
+    const { id, title: next } = renaming;
+    setRenaming(null);
+    if (!next.trim() || next.trim() === projects?.find((p) => p.id === id)?.title) return;
+    const res = await fetch(`/api/projects/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: next.trim() }),
+    });
+    if (leaveIfSignedOut(res)) return;
+    if (!res.ok) return setError("The project could not be renamed.");
+    setProjects((all) => all?.map((p) => (p.id === id ? { ...p, title: next.trim() } : p)) ?? null);
+  }
+
+  async function remove(project: Project) {
+    if (!window.confirm(`Delete “${project.title}” with its sources, chapters and conversation? This cannot be undone.`)) return;
+    const res = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+    if (leaveIfSignedOut(res)) return;
+    if (!res.ok) return setError("The project could not be deleted.");
+    setProjects((all) => all?.filter((p) => p.id !== project.id) ?? null);
+  }
 
   useEffect(() => {
     fetch("/api/projects")
@@ -122,14 +150,52 @@ export default function Home() {
         {projects === null && <li className="py-3 text-sm text-neutral-500">Loading…</li>}
         {projects?.length === 0 && <li className="py-3 text-sm text-neutral-500">No projects yet.</li>}
         {projects?.map((p) => (
-          <li key={p.id}>
-            <Link href={`/project/${p.id}`} className="flex items-center justify-between py-3 text-sm hover:text-[#171717]">
-              <span className="font-medium">{p.title}</span>
-              <span className="text-xs text-neutral-500">{new Date(p.created_at).toLocaleDateString("en-GB")}</span>
-            </Link>
+          <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
+            {renaming?.id === p.id ? (
+              <form
+                className="flex min-w-0 flex-1 items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void rename();
+                }}
+              >
+                <input
+                  autoFocus
+                  value={renaming.title}
+                  onChange={(e) => setRenaming({ id: p.id, title: e.target.value })}
+                  onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                  aria-label="Project title"
+                  className="min-w-0 flex-1 rounded border border-neutral-300 px-2 py-1 text-sm focus:border-[#171717] focus:outline-none"
+                />
+                <button type="submit" disabled={!renaming.title.trim()} className={rowBtn}>
+                  Save
+                </button>
+                <button type="button" onClick={() => setRenaming(null)} className={rowBtn}>
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <>
+                <Link href={`/project/${p.id}`} className="min-w-0 flex-1 truncate py-1 font-medium hover:underline">
+                  {p.title}
+                </Link>
+                <span className="shrink-0 text-xs text-neutral-500">{new Date(p.created_at).toLocaleDateString("en-GB")}</span>
+                <button type="button" onClick={() => setRenaming({ id: p.id, title: p.title })} className={rowBtn}>
+                  Rename
+                </button>
+                <button type="button" onClick={() => void remove(p)} className={`${rowBtn} hover:border-red-300 hover:bg-red-50 hover:text-red-800`}>
+                  Delete
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
+      {error && (
+        <p role="alert" className="mt-2 rounded bg-red-50 px-2 py-1.5 text-sm text-red-800">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

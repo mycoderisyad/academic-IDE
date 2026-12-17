@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBibliography, CITATION_STYLES, type CitationStyle } from "@/lib/citations/format";
 import { citedSids, type Node } from "@/lib/doc/tiptap";
-import { getTemplate, referencesTitle as templateReferencesTitle, TEMPLATES } from "@/lib/templates";
+import { getTemplate, plainTitle, referencesTitle as templateReferencesTitle, TEMPLATES } from "@/lib/templates";
 import { AddSourceDialog } from "./AddSourceDialog";
 import { AgentPanel, type AgentPanelHandle } from "./AgentPanel";
 import { setCitationContext } from "./citations";
@@ -313,6 +313,7 @@ export function Workspace({ projectId }: { projectId: string }) {
               <DocEditor
                 documents={state.documents}
                 pageSetup={pageSetup}
+                plainTitle={plainTitle(state.project.template)}
                 jump={jump}
                 onPageSetup={(next: PageSetup) => void patchProject({ page_setup: JSON.stringify(next) })}
                 onSave={saveDoc}

@@ -1,6 +1,6 @@
 import { runAgent, type AgentMode } from "@/lib/agents/auto";
 import { projectAccess } from "@/lib/auth";
-import { appendEvent, loadLedger } from "@/lib/db";
+import { appendEvent, loadLedger, type AuthorQuestion } from "@/lib/db";
 import { estimateTokens } from "@/lib/ledger/budget";
 import type { AgentRole, EventKind } from "@/lib/ledger/schema";
 import { serializeLedger } from "@/lib/ledger/serialize";
@@ -66,15 +66,17 @@ export async function POST(request: Request, { params }: Ctx) {
           }
         };
         const added: { sid: string; title: string }[] = [];
+        let questions: AuthorQuestion[] | null = null;
         // A search or the Writer can be silent for minutes; keep the connection in use meanwhile.
         const beat = setInterval(() => send({ type: "ping" }), 15_000);
         let said = "";
         const save = (meta: Record<string, unknown>) =>
-          said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...meta }, body.session) : null;
+          said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...(questions ? { questions } : {}), ...meta }, body.session) : null;
         try {
           for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: request.signal })) {
             if (event.type === "content") said += event.text;
             if (event.type === "sources") added.push({ sid: event.sid, title: event.title });
+            if (event.type === "questions") questions = event.questions;
             if (event.type === "done") {
               if (!said.trim()) throw new Error("Savant returned no answer. Ask again.");
               const saved = await save({ usage: event.usage, latencyMs: event.latencyMs });

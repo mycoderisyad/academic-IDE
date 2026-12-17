@@ -1,6 +1,7 @@
 import { appendEvent, loadLedger, type Db, type EventCard, type ProjectRow } from "../db";
 import type { AgentRole } from "../ledger/schema";
 import { projectCalibration, recordUsage } from "../project";
+import { figureText } from "../doc/figure";
 import { writerGuide } from "../templates";
 import { findSupport, runWriter, type DraftProposal, type SupportResult } from "./writer";
 
@@ -30,14 +31,16 @@ export async function proposeDraft(run: Run, instruction: string, did: string): 
     signal: run.signal,
   });
   const docTitle = (await loadLedger(db, project.id)).documents.find((d) => d.did === did)?.title ?? did;
-  const card: EventCard = { kind: "draft", tab: run.tab, did, docTitle, summary: proposal.summary, blocks: proposal.blocks, droppedCitations: proposal.droppedCitations };
+  const card: EventCard = { kind: "draft", tab: run.tab, did, docTitle, summary: proposal.summary, blocks: proposal.blocks, droppedCitations: proposal.droppedCitations, droppedFigures: proposal.droppedFigures };
   await recordUsage(project.id, proposal.chars, proposal.usage?.promptTokens);
   const prose = proposal.blocks
-    .map((b) =>
-      b.type === "heading"
-        ? `${"#".repeat(b.level)} ${b.sentences.map((s) => s.text).join(" ")}`
-        : b.sentences.map((s) => `${s.text}${s.citations.map((c) => ` [[cite:${c.sid}]]`).join("")}`).join(" "),
-    )
+    .map((b) => {
+      if (b.type === "heading") return `${"#".repeat(b.level)} ${b.sentences.map((s) => s.text).join(" ")}`;
+      const said = b.sentences.map((s) => `${s.text}${s.citations.map((c) => ` [[cite:${c.sid}]]`).join("")}`).join(" ");
+      if (b.type === "table" && b.table) return [said, b.table.header.join(" | "), ...b.table.rows.map((r) => r.join(" | "))].join("\n");
+      if (b.type === "figure" && b.figure) return `${figureText(b.figure)}\n${said}`;
+      return said;
+    })
     .join("\n\n");
   const event = await appendEvent(
     db,

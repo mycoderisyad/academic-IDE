@@ -347,6 +347,8 @@ export type EventCard =
       summary: string;
       blocks: DraftBlock[];
       droppedCitations: number;
+      /** Tables and figures removed because their values were not found in a quoted passage. */
+      droppedFigures?: number;
       /** Set once the author inserted or discarded the proposal. */
       status?: "inserted" | "discarded";
     }
@@ -359,6 +361,13 @@ export interface TimelineEvent extends LedgerEvent {
   card?: EventCard;
   /** Sources Savant added on its own during this turn. */
   added?: { sid: string; title: string }[];
+  /** What Savant asked the author before going on, each with the answers it suggests. */
+  questions?: AuthorQuestion[];
+}
+
+export interface AuthorQuestion {
+  question: string;
+  options: string[];
 }
 
 /** Merge fields into the stored details of one event. The text the model reads never changes. */
@@ -383,7 +392,7 @@ export async function listTimeline(db: Db, projectId: string): Promise<TimelineE
   );
   return rows.map((e) => {
     const kind = e.kind as EventKind;
-    let meta: { role?: unknown; card?: EventCard; added?: TimelineEvent["added"] } = {};
+    let meta: { role?: unknown; card?: EventCard; added?: TimelineEvent["added"]; questions?: AuthorQuestion[] } = {};
     try {
       meta = JSON.parse(e.meta) as typeof meta;
     } catch {
@@ -400,6 +409,7 @@ export async function listTimeline(db: Db, projectId: string): Promise<TimelineE
       session: Number(e.session),
       ...(meta.card?.kind ? { card: meta.card } : {}),
       ...(Array.isArray(meta.added) && meta.added.length ? { added: meta.added } : {}),
+      ...(Array.isArray(meta.questions) && meta.questions.length ? { questions: meta.questions } : {}),
     };
   });
 }
@@ -579,6 +589,8 @@ export async function updateProject(
 ): Promise<void> {
   for (const [key, value] of Object.entries(patch)) {
     if (!["title", "template", "citation_style", "page_setup"].includes(key)) continue;
+    // A project always has a name.
+    if (key === "title" && !String(value ?? "").trim()) continue;
     await run(db, `UPDATE project SET ${key} = ? WHERE id = ?`, value as string, projectId);
   }
 }

@@ -18,7 +18,7 @@ function inline(nodes: Node[] | undefined, label: (sid: string) => string): Reac
     if (node.type === "hardBreak") return <br key={i} />;
     if (node.type === "image") {
       // eslint-disable-next-line @next/next/no-img-element
-      return <img key={i} src={String(node.attrs?.src ?? "")} alt={String(node.attrs?.alt ?? "")} />;
+      return <img key={i} src={String(node.attrs?.src ?? "")} alt={String(node.attrs?.alt ?? "")} width={Number(node.attrs?.width) || undefined} height={Number(node.attrs?.height) || undefined} />;
     }
     if (node.type === "inlineMath") return <span key={i} dangerouslySetInnerHTML={formula(node.attrs?.latex, false)} />;
     if (node.type !== "text") return null;

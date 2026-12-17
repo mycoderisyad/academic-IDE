@@ -246,6 +246,8 @@ function ChapterSheet(props: {
 export function DocEditor(props: {
   documents: DocumentState[];
   pageSetup: PageSetup;
+  /** Level 1 headings are shown as typed instead of in capitals (set by the template). */
+  plainTitle?: boolean;
   /** Scroll to a chapter or heading, or to the reference list (`refs`: true, or the source id of one entry); `n` changes on every request. */
   jump: (Position & { n: number; refs?: string | true }) | null;
   /** The generated reference list, shown as the last sheet. */
@@ -371,7 +373,7 @@ export function DocEditor(props: {
         onCite={onCite}
       />
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-[#ebebeb] px-6 pt-5">
-        <div className="sheets" style={{ zoom: zoom / 100 }}>
+        <div className={`sheets ${props.plainTitle ? "plain-title" : ""}`} style={{ zoom: zoom / 100 }}>
           {documents.map((d, i) => (
             <ChapterSheet
               key={`${d.did}-${setupKey}`}
