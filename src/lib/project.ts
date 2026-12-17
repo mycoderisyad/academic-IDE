@@ -3,7 +3,9 @@ import {
   getProject,
   listDocuments,
   loadFindings,
+  listTimeline,
   loadLedger,
+  type TimelineEvent,
   loadSources,
   saveCalibration,
   type DocumentRow,
@@ -11,7 +13,7 @@ import {
 } from "./db";
 import type { Finding } from "./agents/reviewer";
 import { calibrate, newCalibration, planBudget, type Budget, type Calibration } from "./ledger/budget";
-import type { LedgerEvent, Source } from "./ledger/schema";
+import type { Source } from "./ledger/schema";
 import { serializeLedger } from "./ledger/serialize";
 
 // Measured on real Savant usage for English scientific text (bench/results/spike.json).
@@ -40,7 +42,7 @@ export interface ProjectState {
   project: ProjectRow;
   documents: DocumentRow[];
   sources: (Omit<Source, "text"> & { chars: number })[];
-  events: LedgerEvent[];
+  events: TimelineEvent[];
   findings: Finding[];
   context: Budget & { chars: number; measured: boolean };
 }
@@ -56,7 +58,7 @@ export function getProjectState(projectId: string): ProjectState | null {
     project,
     documents: listDocuments(db, projectId),
     sources: loadSources(db, projectId).map(({ text, ...meta }) => ({ ...meta, chars: text.length })),
-    events: ledger.events,
+    events: listTimeline(db, projectId),
     findings: loadFindings<Finding>(db, projectId),
     context: { ...planBudget(chars, calibration), chars, measured: Boolean(project.chars_per_token) },
   };

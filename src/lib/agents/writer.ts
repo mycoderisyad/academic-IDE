@@ -79,7 +79,7 @@ const supportSchema = {
   },
 } as const;
 
-const WRITER_TASK = (instruction: string, target: string) =>
+const WRITER_TASK = (instruction: string, target: string, guide = "") =>
   `
 You are the Writer agent. Write academic prose for the draft document ${target}.
 
@@ -100,7 +100,9 @@ Requirements:
   or $\\bar{x} = \\frac{1}{n}\\sum x_i$. It is shown as a typeset formula.
 - Sentence text is prose only, paraphrased in the draft's language. Never put source ids,
   [[cite:...]] markers or the verbatim passage inside the sentence; they belong in "citations".
-`.trim();
+- The editor formats citations and the reference list in the project's citation style. Never
+  type (Author, year) or [1] yourself.
+${guide ? `\n${guide}\n` : ""}`.trim();
 
 const CITATION_TASK = (claim: string) =>
   `
@@ -139,6 +141,8 @@ function ground(index: QuoteIndex, raw: RawCite[]): { kept: GroundedCite[]; drop
 }
 
 interface Common {
+  /** Conventions of the project's template, see writerGuide(). */
+  guide?: string;
   calibration?: Calibration;
   cacheKey?: string;
   effort?: "low" | "high" | "max";
@@ -163,7 +167,7 @@ export async function runWriter(
   const target = ledger.documents.find((d) => d.did === targetDid);
   const serialized = serializeLedger(
     ledger,
-    WRITER_TASK(instruction, target ? `${target.did} ("${target.title}")` : targetDid),
+    WRITER_TASK(instruction, target ? `${target.did} ("${target.title}")` : targetDid, options.guide),
   );
   const result = await complete({
     messages: serialized.messages,
@@ -180,6 +184,10 @@ export async function runWriter(
     summary: string;
     blocks: { type: "heading" | "paragraph"; level: number; sentences: { text: string; citations: RawCite[] }[] }[];
   };
+  if (!parsed.blocks?.some((b) => b.sentences?.some((x) => x.text?.trim()))) {
+    console.warn("[writer] empty proposal. Reasoning:\n" + (result.reasoning ?? "(none returned)").slice(-3000));
+    throw new Error("The Writer returned no text. Ask again, or make the instruction more specific.");
+  }
   const index = new QuoteIndex(ledger);
   let droppedCitations = 0;
   const blocks: DraftBlock[] = (parsed.blocks ?? []).map((b) => ({

@@ -1,6 +1,6 @@
 # Academic IDE
 
-A document editor for theses, papers and reports in which every source, the whole discussion and the whole draft stay in **one SubQ Savant context**. There is no retrieval step, no summarising and no "new chat": each request sends the complete project.
+A document editor for theses, papers and reports in which every source, the whole discussion and the whole draft stay in **one SubQ Savant context**. There is no retrieval step and no summarising: each request sends the complete project, including every earlier chat session.
 
 Built for the SubQ Contextmaxxing Competition. Model: `subq-savant-1.4` (4M-token window).
 
@@ -18,9 +18,10 @@ This README also reports a pre-registered benchmark of the main claim. **The hyp
   - *Writer* proposes text with a citation after every sentence that relies on a source. You insert or discard it.
   - *Citation* finds a supporting passage for a sentence you wrote, or says that no source supports it.
   - *Reviewer* scans the whole project for contradictions: draft against sources, draft against earlier decisions, discussion against sources, chapter against chapter, source against source.
+- **Sessions that do not forget.** Each agent has its own tab, and you can start a new chat session or go back to an earlier one. Sessions only tidy the panel: Savant still reads all of them on every request.
 - **Citations are evidence.** A citation stores the source and the quoted passage. Clicking it goes to the reference list, and from there to the source with the passage highlighted.
 - **Reference list.** Generated from the citations in APA 7, IEEE, Chicago author-date or Harvard. Changing the style updates every citation and the list.
-- **Templates.** Blank, thesis (skripsi), journal article, book, report.
+- **Templates.** Blank, thesis (skripsi), journal article, IEEE paper, APA 7 paper, Harvard-style report, book, report. A template sets the chapters and headings, the citation style and the page, and gives the Writer the conventions of that format (heading numbering, abstract rules, register), so generated text arrives in that shape.
 - **Export.** DOCX (sections, page numbers, equations, reference list) and PDF through the browser's print dialog.
 
 ## A short tour
@@ -159,6 +160,7 @@ One long-context run is a single request of 12 to 17 minutes. One RAG run is 954
 - The Researcher works on the sources already in the project; it does not search the web. Scite and Firecrawl adapters were planned and not built.
 - PDF export uses the browser's print dialog, so page breaks can differ slightly from the editor.
 - No find and replace, custom paper sizes, track changes or comments.
+- Templates do not reproduce a publisher's full layout: the IEEE template is single column with one margin value, and line spacing and font size stay at the editor defaults.
 - The token count is an estimate until a request returns real usage.
 
 ## Built with

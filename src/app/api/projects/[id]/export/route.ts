@@ -2,6 +2,7 @@ import type { CitationStyle } from "@/lib/citations/format";
 import { getDb, getProject, listDocuments, loadSources } from "@/lib/db";
 import type { Node } from "@/lib/doc/tiptap";
 import { exportDocx } from "@/lib/export/docx";
+import { referencesTitle } from "@/lib/templates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -26,7 +27,7 @@ export async function GET(_request: Request, { params }: Ctx) {
     sources: loadSources(db, id, false),
     style: (STYLES.includes(project.citation_style) ? project.citation_style : "apa") as CitationStyle,
     pageSetup,
-    referencesTitle: project.template === "skripsi" ? "Daftar Pustaka" : "References",
+    referencesTitle: referencesTitle(project.template),
   });
   const name = project.title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 80) || "document";
   return new Response(new Uint8Array(buffer), {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSource, appendEvent, createProject, loadLedger, openDb, upsertDocument } from "../db";
+import { addSource, appendEvent, createProject, listTimeline, loadLedger, openDb, upsertDocument } from "../db";
 import { calibrate, estimateTokens, newCalibration, planBudget } from "./budget";
 import type { Ledger, Source } from "./schema";
 import { renderSource, serializeLedger, sha256 } from "./serialize";
@@ -126,5 +126,23 @@ describe("db ledger round trip", () => {
     expect(after.prefixHash).toBe(before.prefixHash);
     expect(loadLedger(db, "p1").documents).toHaveLength(1);
     expect(loadLedger(db, "p1").events).toHaveLength(3);
+  });
+
+  it("files events under an agent and a session without taking anything out of the ledger", () => {
+    const db = openDb(":memory:");
+    createProject(db, "p1", "Thesis");
+    appendEvent(db, "p1", "user", "Question", { role: "chat" });
+    appendEvent(db, "p1", "assistant", "Answer");
+    appendEvent(db, "p1", "user", "[to Writer, for d01] Write 1.1", { role: "writer" }, 2);
+    appendEvent(db, "p1", "agent:writer", "Proposed text");
+    appendEvent(db, "p1", "agent:reviewer", "No contradictions found.", {}, 1);
+    expect(listTimeline(db, "p1").map((e) => `${e.seq}:${e.role}:${e.session}`)).toEqual([
+      "1:chat:1",
+      "2:chat:1",
+      "3:writer:2",
+      "4:writer:2",
+      "5:reviewer:1",
+    ]);
+    expect(loadLedger(db, "p1").events).toHaveLength(5);
   });
 });

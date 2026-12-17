@@ -33,12 +33,12 @@ export async function POST(request: Request, { params }: Ctx) {
   const db = getDb();
   const project = getProject(db, id);
   if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
-  const body = (await request.json()) as { message?: string; role?: AgentRole };
+  const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number };
   const message = body.message?.trim();
   if (!message) return Response.json({ error: "Message is empty." }, { status: 400 });
   const role = body.role && body.role in ROLE_TASK ? (body.role as Exclude<AgentRole, "reviewer">) : "chat";
 
-  appendEvent(db, id, "user", message, { role });
+  appendEvent(db, id, "user", message, { role }, body.session);
   const serialized = serializeLedger(loadLedger(db, id), ROLE_TASK[role]);
   const encoder = new TextEncoder();
 
@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: Ctx) {
             const saved = appendEvent(db, id, ROLE_EVENT[role], event.result.content, {
               usage: event.result.usage,
               latencyMs: event.result.latencyMs,
-            });
+            }, body.session);
             recordUsage(id, serialized.chars.total, event.result.usage?.promptTokens);
             send({ type: "done", event: saved, usage: event.result.usage, latencyMs: event.result.latencyMs });
           } else {

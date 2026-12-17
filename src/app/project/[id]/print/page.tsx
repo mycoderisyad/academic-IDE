@@ -4,6 +4,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { buildBibliography, inText, type CitationStyle } from "@/lib/citations/format";
 import { getDb, getProject, listDocuments, loadSources } from "@/lib/db";
 import { citedSids, type Node } from "@/lib/doc/tiptap";
+import { referencesTitle } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +91,7 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
       {entries.length > 0 && (
         <section className="sheet print-sheet" style={{ page: `run${Math.max(0, runs.length - 1)}` }}>
           <div className="sheet-content">
-            <h1>{project.template === "skripsi" ? "Daftar Pustaka" : "References"}</h1>
+            <h1>{referencesTitle(project.template)}</h1>
             {entries.map((e) => {
               const at = e.italic ? e.text.indexOf(e.italic) : -1;
               return (

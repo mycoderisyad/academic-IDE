@@ -123,12 +123,12 @@ export interface DraftBlock {
 }
 
 /** Convert Writer output into editor content, one citation node per supporting passage. */
-export function blocksToNodes(blocks: DraftBlock[]): Node[] {
+export function blocksToNodes(blocks: DraftBlock[], makeHeading: (level: 1 | 2 | 3, title: string) => Node = heading): Node[] {
   return blocks
     .map<Node | null>((block) => {
       if (block.type === "heading") {
         const title = block.sentences.map((s) => s.text.trim()).join(" ").trim();
-        return title ? heading(block.level, title) : null;
+        return title ? makeHeading(block.level, title) : null;
       }
       const content: Node[] = [];
       block.sentences.forEach((sentence, i) => {

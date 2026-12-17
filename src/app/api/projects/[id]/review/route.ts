@@ -6,11 +6,12 @@ import { projectCalibration, recordUsage } from "@/lib/project";
 type Ctx = { params: Promise<{ id: string }> };
 
 /** Contradiction scan over the entire ledger in a single Savant request. */
-export async function POST(_request: Request, { params }: Ctx) {
+export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
   const db = getDb();
   const project = getProject(db, id);
   if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+  const { session } = (await request.json().catch(() => ({}))) as { session?: number };
   try {
     const run = await runReview(loadLedger(db, id), { calibration: projectCalibration(project), relocate: true });
     saveFindings(db, id, randomUUID(), run.findings);
@@ -25,6 +26,7 @@ export async function POST(_request: Request, { params }: Ctx) {
             .join("\n")
         : "No contradictions found.",
       { usage: run.usage, rejected: run.rejected.length },
+      session,
     );
     return Response.json({
       findings: run.findings,

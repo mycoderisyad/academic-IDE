@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBibliography, CITATION_STYLES, type CitationStyle } from "@/lib/citations/format";
 import { citedSids, type Node } from "@/lib/doc/tiptap";
+import { getTemplate, referencesTitle as templateReferencesTitle, TEMPLATES } from "@/lib/templates";
 import { AddSourceDialog } from "./AddSourceDialog";
 import { AgentPanel, type AgentPanelHandle } from "./AgentPanel";
 import { setCitationContext } from "./citations";
@@ -143,7 +144,7 @@ export function Workspace({ projectId }: { projectId: string }) {
   const target = state.documents.find((d) => d.did === targetDid) ?? state.documents[0];
   const { context } = state;
   const fillPct = Math.min(100, context.fill * 100);
-  const referencesTitle = state.project.template === "skripsi" ? "Daftar Pustaka" : "References";
+  const referencesTitle = templateReferencesTitle(state.project.template);
   const citedSet = new Set(bibliography.entries.map((e) => e.sid));
 
   const tabLabel = (tab: Tab) => {
@@ -177,6 +178,26 @@ export function Workspace({ projectId }: { projectId: string }) {
             <Printer size={14} aria-hidden /> Print / PDF
           </a>
         </div>
+        <label
+          className="flex items-center gap-1.5 text-xs"
+          title="The format the Writer follows: heading numbering, abstract rules and register. Changing it also sets that format's citation style; chapters you already have stay as they are."
+        >
+          Format
+          <select
+            value={state.project.template}
+            onChange={(e) => {
+              const next = getTemplate(e.target.value);
+              void patchProject({ template: next.id, ...(next.citationStyle ? { citation_style: next.citationStyle } : {}) });
+            }}
+            className="max-w-36 rounded bg-white/15 px-1 py-1 text-xs text-white focus:outline-none [&>option]:text-neutral-900"
+          >
+            {TEMPLATES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-1.5 text-xs" title="Changes every citation in the text and the reference list at once">
           Citation style
           <select
@@ -342,6 +363,8 @@ export function Workspace({ projectId }: { projectId: string }) {
             onChanged={() => void refresh()}
             onOpenSource={(sid, highlight) => open({ kind: "source", sid, highlight })}
             onOpenFindings={() => open({ kind: "findings" })}
+            onAddSource={() => setAdding(true)}
+            template={state.project.template}
             onHide={() => setShowRight(false)}
           />
         </div>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createProject, getDb, listProjects, upsertDocument } from "@/lib/db";
+import { createProject, getDb, getProject, listProjects, updateProject, upsertDocument } from "@/lib/db";
 import { docToText } from "@/lib/doc/tiptap";
 import { chapterDoc, getTemplate } from "@/lib/templates";
 
@@ -15,9 +15,14 @@ export async function POST(request: Request) {
   const db = getDb();
   const id = randomUUID().slice(0, 8);
   const template = getTemplate(body.template ?? "blank");
-  const project = createProject(db, id, title, template.id);
+  createProject(db, id, title, template.id);
+  updateProject(db, id, {
+    ...(template.citationStyle ? { citation_style: template.citationStyle } : {}),
+    ...(template.pageSetup ? { page_setup: JSON.stringify(template.pageSetup) } : {}),
+  });
+  const project = getProject(db, id);
   for (const chapter of template.chapters) {
-    const contentJson = chapterDoc(chapter);
+    const contentJson = chapterDoc(chapter, template);
     upsertDocument(db, id, { title: chapter.title, contentJson, contentText: docToText(contentJson), numbering: chapter.numbering ?? "arabic" });
   }
   return Response.json({ project });

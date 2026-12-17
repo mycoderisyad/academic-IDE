@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { DraftDocument, EventKind, Ledger, LedgerEvent, Source, SourceKind } from "./ledger/schema";
+import type { AgentRole, DraftDocument, EventKind, Ledger, LedgerEvent, Source, SourceKind } from "./ledger/schema";
 
 /**
  * Local-first storage. The whole project state lives in one SQLite file, so a
@@ -76,6 +76,11 @@ export function openDb(path = process.env.ACADEMIC_IDE_DB ?? "data/academic-ide.
   // Added after the first version of the schema; older database files get the column here.
   try {
     db.exec("ALTER TABLE document ADD COLUMN numbering TEXT NOT NULL DEFAULT 'arabic'");
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec("ALTER TABLE event ADD COLUMN session INTEGER NOT NULL DEFAULT 1");
   } catch {
     // column already exists
   }
@@ -160,21 +165,58 @@ export function appendEvent(
   kind: EventKind,
   content: string,
   meta: Record<string, unknown> = {},
+  /** Chat session the event is shown under. Defaults to the latest one. Sessions only group the view: the ledger keeps every event. */
+  session?: number,
 ): LedgerEvent {
-  const row = db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM event WHERE project_id = ?").get(projectId) as {
-    n: number;
-  };
+  const row = db
+    .prepare("SELECT COALESCE(MAX(seq), 0) AS n, COALESCE(MAX(session), 1) AS s FROM event WHERE project_id = ?")
+    .get(projectId) as { n: number; s: number };
   const event: LedgerEvent = { seq: Number(row.n) + 1, kind, content, at: nowIso() };
-  db.prepare("INSERT INTO event (project_id, seq, kind, content, meta, at) VALUES (?, ?, ?, ?, ?, ?)").run(
+  const inSession = Number.isInteger(session) && (session as number) > 0 ? (session as number) : Number(row.s);
+  db.prepare("INSERT INTO event (project_id, seq, kind, content, meta, at, session) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     projectId,
     event.seq,
     kind,
     content,
     JSON.stringify(meta),
     event.at,
+    inSession,
   );
   return event;
 }
+
+const KIND_ROLE: Partial<Record<EventKind, AgentRole>> = {
+  assistant: "chat",
+  "agent:researcher": "researcher",
+  "agent:writer": "writer",
+  "agent:citation": "citation",
+  "agent:reviewer": "reviewer",
+};
+
+/** An event as the agent panel shows it: with the agent it belongs to and its chat session. */
+export interface TimelineEvent extends LedgerEvent {
+  role: AgentRole;
+  session: number;
+}
+
+export function listTimeline(db: DatabaseSync, projectId: string): TimelineEvent[] {
+  const rows = db
+    .prepare("SELECT seq, kind, content, at, meta, session FROM event WHERE project_id = ? ORDER BY seq")
+    .all(projectId) as unknown as { seq: number; kind: string; content: string; at: string; meta: string; session: number }[];
+  return rows.map((e) => {
+    const kind = e.kind as EventKind;
+    let asked: unknown;
+    try {
+      asked = (JSON.parse(e.meta) as { role?: unknown }).role;
+    } catch {
+      asked = undefined;
+    }
+    const role = KIND_ROLE[kind] ?? (typeof asked === "string" && asked in ROLE_SET ? (asked as AgentRole) : "chat");
+    return { seq: Number(e.seq), kind, content: e.content, at: e.at, role, session: Number(e.session) };
+  });
+}
+
+const ROLE_SET: Record<AgentRole, true> = { chat: true, researcher: true, writer: true, reviewer: true, citation: true };
 
 export function upsertDocument(
   db: DatabaseSync,

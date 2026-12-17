@@ -1,10 +1,11 @@
 "use client";
 
-import { PanelRight } from "lucide-react";
+import { History, PanelRight, Plus, SquarePen } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
 import { blocksToNodes, type CitationAttrs } from "@/lib/doc/tiptap";
-import type { LedgerEvent } from "@/lib/ledger/schema";
+import type { TimelineEvent } from "@/lib/db";
+import { getTemplate, templateHeading } from "@/lib/templates";
 import type { EditorHandle } from "./DocEditor";
 import { formatTokens, shortSource, type ProjectState, type SourceMeta } from "./types";
 
@@ -80,8 +81,8 @@ const quietBtn =
   "rounded border border-neutral-300 px-2.5 py-1 text-xs text-neutral-800 hover:bg-neutral-100 disabled:opacity-40";
 
 type Card =
-  | { id: number; seq: number; kind: "draft"; did: string; docTitle: string; proposal: DraftProposal; status: "open" | "inserted" | "discarded" }
-  | { id: number; seq: number; kind: "support"; claim: string; did: string | null; insertAt: number | null; result: SupportResult; inserted: number[] };
+  | { id: number; seq: number; session: number; kind: "draft"; did: string; docTitle: string; proposal: DraftProposal; status: "open" | "inserted" | "discarded" }
+  | { id: number; seq: number; session: number; kind: "support"; claim: string; did: string | null; insertAt: number | null; result: SupportResult; inserted: number[] };
 
 export interface AgentPanelHandle {
   /** Find evidence for the sentence at the cursor of the open document. */
@@ -91,7 +92,7 @@ export interface AgentPanelHandle {
 export function AgentPanel(props: {
   ref?: Ref<AgentPanelHandle>;
   projectId: string;
-  events: LedgerEvent[];
+  events: TimelineEvent[];
   sources: SourceMeta[];
   findingsCount: number;
   context: ProjectState["context"];
@@ -100,12 +101,27 @@ export function AgentPanel(props: {
   onChanged: () => void;
   onOpenSource: OpenSource;
   onOpenFindings: () => void;
+  onAddSource: () => void;
+  /** Template id of the project; decides how inserted headings are set. */
+  template: string;
   onHide: () => void;
 }) {
   const { projectId, events, sources, context, activeDoc, getEditor, onChanged, onOpenSource } = props;
   const [role, setRole] = useState<Role>("chat");
   const [input, setInput] = useState("");
-  const [pending, setPending] = useState<{ who: string; user: string; reasoning: string; content: string } | null>(null);
+  const [pending, setPending] = useState<{
+    who: string;
+    role: Role;
+    session: number;
+    user: string;
+    reasoning: string;
+    content: string;
+  } | null>(null);
+  const latest = events.reduce((n, e) => Math.max(n, e.session), 1);
+  // null = follow the latest session; a number = the session the author picked or started.
+  const [picked, setPicked] = useState<number | null>(null);
+  const session = picked ?? latest;
+  const [showSessions, setShowSessions] = useState(false);
   const [cards, setCards] = useState<Card[]>([]);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
@@ -113,7 +129,7 @@ export function AgentPanel(props: {
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [events.length, cards.length, pending?.content, pending?.reasoning]);
+  }, [events.length, cards.length, pending?.content, pending?.reasoning, role, session]);
 
   const sourceName = (sid: string) => {
     const s = sources.find((x) => x.sid === sid);
@@ -133,10 +149,10 @@ export function AgentPanel(props: {
     return json as T;
   }
 
-  async function guard(who: string, user: string, work: () => Promise<void>) {
+  async function guard(who: string, as: Role, user: string, work: () => Promise<void>) {
     if (busy) return;
     setError(null);
-    setPending({ who, user, reasoning: "", content: "" });
+    setPending({ who, role: as, session, user, reasoning: "", content: "" });
     try {
       await work();
     } catch (e) {
@@ -148,11 +164,11 @@ export function AgentPanel(props: {
   }
 
   const streamChat = (message: string, as: "chat" | "researcher") =>
-    guard(as === "chat" ? "Savant" : "Researcher", message, async () => {
+    guard(as === "chat" ? "Savant" : "Researcher", as, message, async () => {
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, role: as }),
+        body: JSON.stringify({ message, role: as, session }),
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
       const reader = res.body.getReader();
@@ -177,23 +193,24 @@ export function AgentPanel(props: {
   const write = (instruction: string) => {
     if (!activeDoc) return setError("Open the chapter you want the Writer to write into first.");
     const doc = activeDoc;
-    return guard("Writer", instruction, async () => {
-      const proposal = await post<DraftProposal & { seq: number }>("agent", { action: "write", instruction, did: doc.did });
+    return guard("Writer", "writer", instruction, async () => {
+      const proposal = await post<DraftProposal & { seq: number }>("agent", { action: "write", instruction, did: doc.did, session });
       setCards((c) => [
         ...c,
-        { id: ++cardId.current, seq: proposal.seq, kind: "draft", did: doc.did, docTitle: doc.title, proposal, status: "open" },
+        { id: ++cardId.current, seq: proposal.seq, session, kind: "draft", did: doc.did, docTitle: doc.title, proposal, status: "open" },
       ]);
     });
   };
 
   const support = (claim: string, at: { did: string; insertAt: number } | null) =>
-    guard("Citation", `Find evidence for: “${claim}”`, async () => {
-      const result = await post<SupportResult & { seq: number }>("agent", { action: "support", claim });
+    guard("Citation", "citation", `Find evidence for: “${claim}”`, async () => {
+      const result = await post<SupportResult & { seq: number }>("agent", { action: "support", claim, session });
       setCards((c) => [
         ...c,
         {
           id: ++cardId.current,
           seq: result.seq,
+          session,
           kind: "support",
           claim,
           did: at?.did ?? null,
@@ -217,8 +234,8 @@ export function AgentPanel(props: {
   useImperativeHandle(props.ref, () => ({ citeSelection }));
 
   const review = () =>
-    guard("Reviewer", "Check the whole project for contradictions.", async () => {
-      await post("review");
+    guard("Reviewer", "reviewer", "Check the whole project for contradictions.", async () => {
+      await post("review", { session });
       props.onOpenFindings();
     });
 
@@ -237,7 +254,7 @@ export function AgentPanel(props: {
       setError(`“${card.docTitle}” is not open. Open the document, then press Insert again.`);
       return;
     }
-    editor.insertBlocks(blocksToNodes(card.proposal.blocks));
+    editor.insertBlocks(blocksToNodes(card.proposal.blocks, (level, title) => templateHeading(getTemplate(props.template), level, title)));
     setCards((all) => all.map((c) => (c.id === card.id ? { ...card, status: "inserted" } : c)));
   }
 
@@ -256,25 +273,94 @@ export function AgentPanel(props: {
 
   const hidden = new Set(cards.map((c) => c.seq));
   const current = ROLES.find((r) => r.id === role)!;
+  // Each agent tab shows its own exchange, inside the chosen session. Savant still reads everything.
+  const shown = events.filter((e) => e.session === session && e.role === role && !hidden.has(e.seq));
+  const shownCards = cards.filter((c) => c.session === session && (c.kind === "draft" ? role === "writer" : role === "citation"));
+  const waiting = pending && pending.session === session && pending.role === role ? pending : null;
+  const sessions = [...new Set([...events.map((e) => e.session), session])]
+    .sort((a, b) => b - a)
+    .map((n) => {
+      const own = events.filter((e) => e.session === n);
+      const first = own.find((e) => e.kind === "user")?.content ?? own[0]?.content ?? "";
+      return { n, count: own.length, title: first.replace(/^\[to [^\]]+\]\s*/, "").slice(0, 60) || "Empty session", at: own[0]?.at ?? null };
+    });
+  const iconBtn = "rounded p-1 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900 disabled:opacity-40";
 
   return (
     <aside className="flex min-h-0 flex-1 flex-col border-l border-neutral-300 bg-white">
       <div className="border-b border-neutral-200 px-3 py-2">
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-semibold text-neutral-900">Agents</h2>
-          <span className="ml-auto text-[11px] text-neutral-500" title="There is no “new chat”. Everything stays in one context that is never summarised.">
-            one session · never compacted
+          <span
+            className="ml-auto text-[11px] text-neutral-500"
+            title="Sessions only tidy this panel. Savant reads every session, every source and the draft on each request; nothing is summarised."
+          >
+            Session {session}
           </span>
+          <button
+            type="button"
+            onClick={() => setShowSessions((v) => !v)}
+            title="Earlier sessions"
+            aria-label="Earlier sessions"
+            aria-expanded={showSessions}
+            className={iconBtn}
+          >
+            <History size={16} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPicked(latest + 1);
+              setShowSessions(false);
+              setError(null);
+            }}
+            disabled={busy || session > latest || !events.some((e) => e.session === session)}
+            title="Start a new session"
+            aria-label="Start a new session"
+            className={iconBtn}
+          >
+            <SquarePen size={16} aria-hidden />
+          </button>
           <button
             type="button"
             onClick={props.onHide}
             title="Hide the agent panel"
             aria-label="Hide the agent panel"
-            className="-mr-1.5 rounded p-1 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900"
+            className={`-mr-1.5 ${iconBtn}`}
           >
             <PanelRight size={16} aria-hidden />
           </button>
         </div>
+        {showSessions && (
+          <div className="mt-2 rounded border border-neutral-300 bg-white">
+            <ul className="max-h-48 overflow-auto py-1" aria-label="Sessions">
+              {sessions.map((x) => (
+                <li key={x.n}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPicked(x.n);
+                      setShowSessions(false);
+                    }}
+                    aria-current={x.n === session}
+                    className={`flex w-full items-baseline gap-2 px-2 py-1 text-left text-xs hover:bg-neutral-100 ${
+                      x.n === session ? "bg-[#ededed] font-medium" : ""
+                    }`}
+                  >
+                    <span className="shrink-0 text-neutral-500">Session {x.n}</span>
+                    <span className="min-w-0 flex-1 truncate text-neutral-900">{x.title}</span>
+                    <span className="shrink-0 text-[11px] text-neutral-500">
+                      {x.at ? new Date(x.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "new"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-neutral-200 px-2 py-1 text-[11px] leading-4 text-neutral-500">
+              Savant still reads every session on each request.
+            </p>
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Agent">
           {ROLES.map((r) => (
             <button
@@ -317,15 +403,18 @@ export function AgentPanel(props: {
       <div className="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-3 text-[13px] leading-5">
         {events.length === 0 && !pending && (
           <ol className="list-decimal space-y-1 pl-5 text-neutral-600">
-            <li>Add your sources in the left panel (PDF, Word, text or a link).</li>
+            <li>Add your sources with the + below or in the left panel (PDF, Word, text or a link).</li>
             <li>Discuss them here. Nothing is summarised or forgotten.</li>
             <li>Ask the Writer for a section, then insert it into the chapter.</li>
             <li>Run the Reviewer to catch contradictions before you submit.</li>
           </ol>
         )}
-        {events
-          .filter((e) => !hidden.has(e.seq))
-          .map((e) => (
+        {events.length > 0 && shown.length === 0 && shownCards.length === 0 && !waiting && (
+          <p className="text-neutral-500">
+            Nothing with the {current.label === "Chat" ? "chat" : current.label} in session {session} yet.
+          </p>
+        )}
+        {shown.map((e) => (
             <div key={e.seq} className={e.kind === "user" ? "rounded bg-[#f5f5f5] px-2 py-1.5" : ""}>
               <p className="mb-0.5 text-[11px] font-medium text-neutral-500">
                 {KIND_LABEL[e.kind] ?? e.kind} <span className="font-mono font-normal">e{e.seq}</span>
@@ -334,9 +423,9 @@ export function AgentPanel(props: {
                 <WithRefs text={e.content} onOpenSource={onOpenSource} />
               </div>
             </div>
-          ))}
+        ))}
 
-        {cards.map((card) =>
+        {shownCards.map((card) =>
           card.kind === "draft" ? (
             <section key={card.id} className="rounded border border-neutral-300">
               <header className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1.5">
@@ -431,21 +520,22 @@ export function AgentPanel(props: {
           ),
         )}
 
-        {pending && (
+        {waiting && (
           <>
             <div className="rounded bg-[#f5f5f5] px-2 py-1.5">
               <p className="mb-0.5 text-[11px] font-medium text-neutral-500">You</p>
-              <div className="whitespace-pre-wrap">{pending.user}</div>
+              <div className="whitespace-pre-wrap">{waiting.user}</div>
             </div>
             <div aria-live="polite">
-              <p className="mb-0.5 text-[11px] font-medium text-neutral-500">{pending.who}</p>
-              {!pending.content && (
-                <p className="line-clamp-4 whitespace-pre-wrap text-xs italic text-neutral-500">{pending.reasoning || reading}</p>
+              <p className="mb-0.5 text-[11px] font-medium text-neutral-500">{waiting.who}</p>
+              {!waiting.content && (
+                <p className="line-clamp-4 whitespace-pre-wrap text-xs italic text-neutral-500">{waiting.reasoning || reading}</p>
               )}
-              <div className="whitespace-pre-wrap text-neutral-900">{pending.content}</div>
+              <div className="whitespace-pre-wrap text-neutral-900">{waiting.content}</div>
             </div>
           </>
         )}
+        {pending && !waiting && <p className="text-xs italic text-neutral-500">{pending.who} is working in another tab…</p>}
         {error && (
           <p role="alert" className="rounded bg-red-50 px-2 py-1.5 text-red-800">
             {error}
@@ -476,8 +566,17 @@ export function AgentPanel(props: {
             aria-label={`Message to ${current.label}`}
             className="w-full resize-none rounded border border-neutral-300 px-2 py-1.5 text-[13px] focus:border-[#171717] focus:outline-none"
           />
-          <div className="mt-1 flex items-center justify-between">
-            <span className="text-[11px] text-neutral-500">Enter to send · Shift+Enter for a new line</span>
+          <div className="mt-1 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={props.onAddSource}
+              title="Add a source: file or link"
+              aria-label="Add a source: file or link"
+              className="rounded border border-neutral-300 p-1 text-neutral-700 hover:bg-neutral-100"
+            >
+              <Plus size={14} aria-hidden />
+            </button>
+            <span className="mr-auto text-[11px] text-neutral-500">Enter to send · Shift+Enter for a new line</span>
             <button type="submit" disabled={busy || !input.trim()} className={primaryBtn}>
               {role === "writer" ? "Write" : role === "citation" ? "Find evidence" : "Send"}
             </button>

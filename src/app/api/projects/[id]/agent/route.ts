@@ -1,6 +1,7 @@
 import { findSupport, runWriter } from "@/lib/agents/writer";
 import { appendEvent, getDb, getProject, loadLedger } from "@/lib/db";
 import { projectCalibration, recordUsage } from "@/lib/project";
+import { writerGuide } from "@/lib/templates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,6 +13,8 @@ interface Body {
   did?: string;
   /** support: the sentence that needs evidence. */
   claim?: string;
+  /** Chat session the request and its answer are shown under. */
+  session?: number;
 }
 
 /**
@@ -32,8 +35,8 @@ export async function POST(request: Request, { params }: Ctx) {
     if (body.action === "write") {
       const instruction = body.instruction?.trim();
       if (!instruction || !body.did) return Response.json({ error: "Instruction and document are required." }, { status: 400 });
-      appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" });
-      const proposal = await runWriter(loadLedger(db, id), instruction, body.did, { calibration });
+      appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
+      const proposal = await runWriter(loadLedger(db, id), instruction, body.did, { calibration, guide: writerGuide(project.template) });
       recordUsage(id, proposal.chars, proposal.usage?.promptTokens);
       const prose = proposal.blocks
         .map((b) =>
@@ -46,14 +49,14 @@ export async function POST(request: Request, { params }: Ctx) {
         usage: proposal.usage,
         latencyMs: proposal.latencyMs,
         droppedCitations: proposal.droppedCitations,
-      });
+      }, body.session);
       return Response.json({ ...proposal, seq: event.seq, did: body.did });
     }
 
     if (body.action === "support") {
       const claim = body.claim?.trim();
       if (!claim) return Response.json({ error: "Select or type the sentence that needs a citation." }, { status: 400 });
-      appendEvent(db, id, "user", `[to Citation] Find evidence for: "${claim}"`, { role: "citation" });
+      appendEvent(db, id, "user", `[to Citation] Find evidence for: "${claim}"`, { role: "citation" }, body.session);
       const result = await findSupport(loadLedger(db, id), claim, { calibration });
       recordUsage(id, result.chars, result.usage?.promptTokens);
       const event = appendEvent(
@@ -64,6 +67,7 @@ export async function POST(request: Request, { params }: Ctx) {
           ? `Supported by ${result.citations.map((c) => `${c.sid} ("${c.quote}")`).join("; ")}. ${result.note}`
           : `No source in the project supports this sentence. ${result.note}`,
         { usage: result.usage, latencyMs: result.latencyMs, droppedCitations: result.droppedCitations },
+        body.session,
       );
       return Response.json({ ...result, claim, seq: event.seq });
     }
