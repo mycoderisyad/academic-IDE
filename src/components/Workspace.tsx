@@ -9,6 +9,7 @@ import { getTemplate, plainTitle, referencesTitle as templateReferencesTitle, TE
 import { AddSourceDialog } from "./AddSourceDialog";
 import { AgentPanel, type AgentPanelHandle } from "./AgentPanel";
 import { setCitationContext } from "./citations";
+import { clamp, startDrag } from "./drag";
 import { DocEditor, REFERENCES, type DocSave, type EditorHandle, type Position } from "./DocEditor";
 import { Explorer } from "./Explorer";
 import { FindingsView } from "./FindingsView";
@@ -16,6 +17,29 @@ import { leaveIfSignedOut } from "./session";
 import { ReferencesSheet } from "./ReferencesView";
 import { SourceViewer } from "./SourceViewer";
 import { formatTokens, parsePageSetup, shortSource, tabKey, type PageSetup, type ProjectState, type Tab } from "./types";
+
+/** Widths of the two side panels, in pixels. The author drags their inner edge; the choice is kept in this browser. */
+const PANELS = { left: { initial: 250, min: 180, max: 520 }, right: { initial: 360, min: 300, max: 900 } } as const;
+const WIDTHS_KEY = "academic-ide:panel-widths";
+/** What the document keeps at least, whatever the panels ask for. */
+const MIN_CENTRE = 360;
+
+function storedWidths(): { left: number; right: number } {
+  const initial = { left: PANELS.left.initial, right: PANELS.right.initial };
+  if (typeof window === "undefined") return initial;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(WIDTHS_KEY) ?? "{}") as Partial<typeof initial>;
+    return {
+      left: clamp(Number(saved.left) || initial.left, PANELS.left.min, PANELS.left.max),
+      right: clamp(Number(saved.right) || initial.right, PANELS.right.min, PANELS.right.max),
+    };
+  } catch {
+    return initial;
+  }
+}
+
+const resizeHandle =
+  "absolute top-0 z-20 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-neutral-400 active:bg-[#171717]";
 
 const headerBtn = "flex items-center gap-1.5 rounded bg-white/15 px-2 py-1 hover:bg-white/25";
 
@@ -27,6 +51,31 @@ export function Workspace({ projectId }: { projectId: string }) {
   const [adding, setAdding] = useState(false);
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
+  const [widths, setWidths] = useState(storedWidths);
+  /** Drag the inner edge of a side panel. The document in the middle always keeps a readable width. */
+  const resize = (side: "left" | "right") => (event: React.PointerEvent) => {
+    const start = widths[side];
+    const other = side === "left" ? (showRight ? widths.right : 0) : showLeft ? widths.left : 0;
+    let latest = widths;
+    startDrag(
+      event,
+      "x",
+      (delta) => {
+        const wanted = start + (side === "left" ? delta : -delta);
+        const next = clamp(wanted, PANELS[side].min, Math.min(PANELS[side].max, window.innerWidth - other - MIN_CENTRE));
+        latest = { ...latest, [side]: next };
+        setWidths((all) => ({ ...all, [side]: next }));
+      },
+      () => {
+        try {
+          window.localStorage.setItem(WIDTHS_KEY, JSON.stringify(latest));
+        } catch {
+          // storage is full or switched off: the width holds until the page is closed
+        }
+      },
+    );
+  };
+  const resetWidth = (side: "left" | "right") => setWidths((all) => ({ ...all, [side]: PANELS[side].initial }));
   /** Heading at the top of the document view, for the outline. */
   const [position, setPosition] = useState<Position | null>(null);
   /** Chapter the agents write into: the one last clicked in, or scrolled to. */
@@ -229,8 +278,17 @@ export function Workspace({ projectId }: { projectId: string }) {
         </div>
       </header>
 
-      <div className="grid min-h-0" style={{ gridTemplateColumns: [showLeft && "250px", "minmax(0,1fr)", showRight && "360px"].filter(Boolean).join(" ") }}>
-        <div className={showLeft ? "flex min-h-0 flex-col" : "hidden"}>
+      <div className="grid min-h-0" style={{ gridTemplateColumns: [showLeft && `${widths.left}px`, "minmax(0,1fr)", showRight && `${widths.right}px`].filter(Boolean).join(" ") }}>
+        <div className={showLeft ? "relative flex min-h-0 flex-col" : "hidden"}>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize the project panel"
+            title="Drag to resize · double-click to reset"
+            onPointerDown={resize("left")}
+            onDoubleClick={() => resetWidth("left")}
+            className={`${resizeHandle} -right-0.5`}
+          />
           <Explorer
             documents={state.documents}
             sources={state.sources}
@@ -354,7 +412,16 @@ export function Workspace({ projectId }: { projectId: string }) {
           )}
         </main>
 
-        <div className={showRight ? "flex min-h-0 flex-col" : "hidden"}>
+        <div className={showRight ? "relative flex min-h-0 flex-col" : "hidden"}>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize the agent panel"
+            title="Drag to resize · double-click to reset"
+            onPointerDown={resize("right")}
+            onDoubleClick={() => resetWidth("right")}
+            className={`${resizeHandle} -left-0.5`}
+          />
           <AgentPanel
             ref={agent}
             projectId={projectId}

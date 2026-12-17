@@ -1,7 +1,7 @@
 "use client";
 
 import { History, KeyRound, PanelRight, Plus, Square, SquarePen } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
 import { QUESTIONS_HEAD } from "@/lib/agents/questions";
 import type { FigureSpec } from "@/lib/doc/figure";
@@ -10,6 +10,7 @@ import type { AuthorQuestion, TimelineEvent } from "@/lib/db";
 import { getTemplate, templateHeading, titlePlaceholders } from "@/lib/templates";
 import { keyHeaders, useStoredKey } from "./apiKey";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { clamp, startDrag } from "./drag";
 import { figureDataUrl, figurePicture } from "./figure";
 import { chipClass, Markdown, WithRefs, type OpenSource } from "./Markdown";
 import { leaveIfSignedOut } from "./session";
@@ -201,6 +202,27 @@ export function AgentPanel(props: {
   const abort = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  /** Height of the message box the author set by dragging; null = as tall as the text needs. */
+  const [boxHeight, setBoxHeight] = useState<number | null>(null);
+
+  // The message box grows with what is typed, up to a third of the window, then scrolls.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (boxHeight !== null) {
+      el.style.height = `${boxHeight}px`;
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${clamp(el.scrollHeight + 2, 68, Math.round(window.innerHeight / 3))}px`;
+  }, [input, boxHeight, role]);
+
+  const resizeBox = (event: React.PointerEvent) => {
+    const start = box.current?.offsetHeight ?? 68;
+    // The box sits at the bottom of the panel, so dragging up makes it taller.
+    startDrag(event, "y", (delta) => setBoxHeight(clamp(start - delta, 68, Math.round(window.innerHeight * 0.7))));
+  };
   const ownKey = useStoredKey();
   const hasKey = Boolean(ownKey) || props.serverKey;
   const [showKey, setShowKey] = useState(false);
@@ -213,7 +235,31 @@ export function AgentPanel(props: {
     const s = sources.find((x) => x.sid === sid);
     return s ? shortSource(s) : sid;
   };
-  const busy = Boolean(pending);
+  // A Savant turn started before this page was loaded (or in another tab) is still running on the server.
+  const [elsewhere, setElsewhere] = useState(false);
+  const checkTurn = useCallback(async () => {
+    const res = await fetch(`/api/projects/${projectId}/chat`).catch(() => null);
+    const running = Boolean(res?.ok && ((await res.json().catch(() => null)) as { running?: boolean } | null)?.running);
+    return running;
+  }, [projectId]);
+  useEffect(() => {
+    void checkTurn().then(setElsewhere);
+  }, [checkTurn]);
+  const streaming = Boolean(pending);
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+  useEffect(() => {
+    if (!elsewhere || streaming) return;
+    // Its sources and its answer arrive with the refreshed history.
+    const timer = setInterval(() => void checkTurn().then((running) => {
+      setElsewhere(running);
+      changed.current();
+    }), 4000);
+    return () => clearInterval(timer);
+  }, [elsewhere, streaming, checkTurn]);
+  const busy = streaming || elsewhere;
   const reading = `Savant is reading the whole project (about ${formatTokens(context.estimatedInput)} tokens)…`;
 
   async function post<T>(path: string, body?: unknown): Promise<T> {
@@ -258,6 +304,7 @@ export function AgentPanel(props: {
         signal: abort.current?.signal,
       });
       if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
+      if (res.status === 409) void checkTurn().then(setElsewhere);
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -384,7 +431,12 @@ export function AgentPanel(props: {
   const timeline = [...shown.map((e) => ({ seq: e.seq, e, card: undefined })), ...shownCards.map((card) => ({ seq: card.seq, e: undefined, card }))].sort(
     (a, b) => a.seq - b.seq,
   );
-  const stop = () => abort.current?.abort();
+  const stop = () => {
+    // A Savant turn runs on the server whether or not this page listens: ask the server to end it.
+    // The stream then closes by itself, after what Savant did so far is saved.
+    if (elsewhere || pending?.role === "chat") void fetch(`/api/projects/${projectId}/chat`, { method: "DELETE" }).catch(() => null);
+    else abort.current?.abort();
+  };
   // A plan is on the table: the last thing in this tab is Savant's answer to a request made in plan mode.
   const lastShown = shown[shown.length - 1];
   const planReady = role === "chat" && mode === "plan" && !busy && lastShown?.kind === "assistant" && !lastShown.questions;
@@ -754,6 +806,7 @@ export function AgentPanel(props: {
             </div>
           </>
         )}
+        {elsewhere && !pending && <p className="text-xs italic text-neutral-500">Savant is still working on your last message. Its answer appears here when it is done.</p>}
         {pending && !waiting && <p className="text-xs italic text-neutral-500">{pending.who} is working in another tab…</p>}
         {planReady && (
           <div className="flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
@@ -773,13 +826,23 @@ export function AgentPanel(props: {
 
       {role !== "reviewer" && (
         <form
-          className="border-t border-neutral-200 p-2"
+          className="relative border-t border-neutral-200 p-2"
           onSubmit={(e) => {
             e.preventDefault();
             send();
           }}
         >
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize the message box"
+            title="Drag to resize · double-click to fit the text"
+            onPointerDown={resizeBox}
+            onDoubleClick={() => setBoxHeight(null)}
+            className="absolute -top-0.5 left-0 z-10 h-1.5 w-full cursor-row-resize touch-none bg-transparent transition-colors hover:bg-neutral-400 active:bg-[#171717]"
+          />
           <textarea
+            ref={box}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -791,7 +854,7 @@ export function AgentPanel(props: {
             rows={3}
             placeholder={current.placeholder}
             aria-label={`Message to ${current.label}`}
-            className="w-full resize-none rounded border border-neutral-300 px-2 py-1.5 text-[13px] focus:border-[#171717] focus:outline-none"
+            className="block w-full resize-none rounded border border-neutral-300 px-2 py-1.5 text-[13px] leading-5 focus:border-[#171717] focus:outline-none"
           />
           <div className="mt-1 flex items-center gap-2">
             <button

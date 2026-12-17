@@ -1,4 +1,5 @@
 import { runAgent, type AgentMode } from "@/lib/agents/auto";
+import { endTurn, startTurn, stopTurn, turnRunning } from "@/lib/agents/turns";
 import { projectAccess } from "@/lib/auth";
 import { appendEvent, loadLedger, type AuthorQuestion } from "@/lib/db";
 import { estimateTokens } from "@/lib/ledger/budget";
@@ -35,6 +36,10 @@ const ROLE_EVENT: Record<Exclude<AgentRole, "reviewer">, EventKind> = {
  * The chat tab runs Savant as an agent (`mode` auto or plan): it may search
  * for sources, add them, and hand writing to the Writer before it answers.
  * The other roles answer in one request.
+ *
+ * A Savant turn can take many minutes, so it does not depend on the page that
+ * started it: it runs to its end and is saved even when nobody is reading the
+ * stream any more. Only DELETE (the Stop button) ends it early.
  */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
@@ -51,18 +56,28 @@ export async function POST(request: Request, { params }: Ctx) {
 
   const keys = serviceKeysFromRequest(request);
   const mode: AgentMode = body.mode === "plan" ? "plan" : "auto";
-  await appendEvent(db, id, "user", message, role === "chat" ? { role, mode } : { role }, body.session);
+  // One Savant turn per project: two at once would add the same sources twice and write over each other.
+  const turn = role === "chat" ? startTurn(id) : null;
+  if (role === "chat" && !turn) {
+    return Response.json({ error: "Savant is still working on the previous message in this project. Wait for it, or press Stop." }, { status: 409 });
+  }
+  try {
+    await appendEvent(db, id, "user", message, role === "chat" ? { role, mode } : { role }, body.session);
+  } catch (error) {
+    if (turn) endTurn(id, turn);
+    throw error;
+  }
   const encoder = new TextEncoder();
   const headers = { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" };
 
-  if (role === "chat") {
+  if (turn) {
     const agentStream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const send = (event: unknown) => {
           try {
             controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
           } catch {
-            // the author stopped the turn or closed the page: nobody is reading any more
+            // the page was closed or reloaded: the turn goes on, nobody is reading
           }
         };
         const added: { sid: string; title: string }[] = [];
@@ -73,7 +88,7 @@ export async function POST(request: Request, { params }: Ctx) {
         const save = (meta: Record<string, unknown>) =>
           said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...(questions ? { questions } : {}), ...meta }, body.session) : null;
         try {
-          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: request.signal })) {
+          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: turn.signal })) {
             if (event.type === "content") said += event.text;
             if (event.type === "sources") added.push({ sid: event.sid, title: event.title });
             if (event.type === "questions") questions = event.questions;
@@ -87,14 +102,15 @@ export async function POST(request: Request, { params }: Ctx) {
             }
           }
         } catch (error) {
-          // What Savant already did (sources added, a proposal written) stays on record.
-          if (said.trim()) {
-            said = said.trimEnd();
-            said += request.signal.aborted ? "\n\n(Stopped by the author.)" : `\n\n(Stopped: ${describeError(error)})`;
-            await Promise.resolve(save({ failed: true })).catch(() => null);
-          }
-          send({ type: "error", message: describeError(error), key: isKeyError(error) });
+          // What Savant already did (sources added, a proposal written) stays on record,
+          // and a turn that ended before it said anything still leaves a line the author can read.
+          const why = turn.signal.aborted ? "(Stopped by the author.)" : `(Stopped: ${describeError(error)})`;
+          said = said.trim() ? `${said.trimEnd()}\n\n${why}` : why;
+          await Promise.resolve(save({ failed: true })).catch((e) => console.error("Could not save the stopped Savant turn:", e));
+          if (!turn.signal.aborted) console.error("Savant turn failed:", error);
+          send(turn.signal.aborted ? { type: "stopped" } : { type: "error", message: describeError(error), key: isKeyError(error) });
         } finally {
+          endTurn(id, turn);
           clearInterval(beat);
           try {
             controller.close();
@@ -151,4 +167,20 @@ export async function POST(request: Request, { params }: Ctx) {
     },
   });
   return new Response(bodyStream, { headers });
+}
+
+/** Whether a Savant turn is running for the project, e.g. one started before the page was reloaded. */
+export async function GET(_request: Request, { params }: Ctx) {
+  const { id } = await params;
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  return Response.json({ running: turnRunning(id) });
+}
+
+/** The Stop button: end the running Savant turn. What it already did stays on record. */
+export async function DELETE(_request: Request, { params }: Ctx) {
+  const { id } = await params;
+  const access = await projectAccess(id);
+  if (access instanceof Response) return access;
+  return Response.json({ stopped: stopTurn(id) });
 }
