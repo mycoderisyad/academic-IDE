@@ -1,15 +1,16 @@
-import { findSupport, runWriter } from "@/lib/agents/writer";
+import { proposeDraft, proposeSupport } from "@/lib/agents/actions";
 import { projectAccess } from "@/lib/auth";
-import { appendEvent, loadLedger } from "@/lib/db";
-import { projectCalibration, recordUsage } from "@/lib/project";
+import { appendEvent, patchEventMeta } from "@/lib/db";
 import { hasServerKey } from "@/lib/savant/client";
 import { errorResponse, keyFromRequest, SavantKeyError } from "@/lib/savant/key";
-import { writerGuide } from "@/lib/templates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 interface Body {
-  action?: "write" | "support";
+  action?: "write" | "support" | "card";
+  /** card: the event whose proposal the author inserted or discarded. */
+  seq?: number;
+  status?: "inserted" | "discarded";
   /** write: what the author wants written. */
   instruction?: string;
   /** write: the document the text is for. */
@@ -32,50 +33,34 @@ export async function POST(request: Request, { params }: Ctx) {
   if (access instanceof Response) return access;
   const { db, project } = access;
   const body = (await request.json()) as Body;
-  const calibration = projectCalibration(project);
+
+  // Remember what the author did with a proposal, so it is not offered again after a reload.
+  if (body.action === "card") {
+    const status = body.status === "inserted" || body.status === "discarded" ? body.status : null;
+    if (!status || !Number.isInteger(body.seq)) return Response.json({ error: "Unknown proposal." }, { status: 400 });
+    const found = await patchEventMeta(db, id, body.seq as number, (meta) =>
+      meta.card && typeof meta.card === "object" ? { ...meta, card: { ...meta.card, status } } : meta,
+    );
+    return found ? Response.json({ ok: true }) : Response.json({ error: "Unknown proposal." }, { status: 404 });
+  }
   // Checked before the request is saved, so one without a key leaves no trace in the ledger.
   const apiKey = keyFromRequest(request);
   if (!apiKey && !hasServerKey()) return errorResponse(new SavantKeyError());
+  const run = { db, project, session: body.session, apiKey, signal: request.signal };
 
   try {
     if (body.action === "write") {
       const instruction = body.instruction?.trim();
       if (!instruction || !body.did) return Response.json({ error: "Instruction and document are required." }, { status: 400 });
       await appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
-      const proposal = await runWriter(await loadLedger(db, id), instruction, body.did, { calibration, guide: writerGuide(project.template), apiKey });
-      await recordUsage(id, proposal.chars, proposal.usage?.promptTokens);
-      const prose = proposal.blocks
-        .map((b) =>
-          b.type === "heading"
-            ? `${"#".repeat(b.level)} ${b.sentences.map((s) => s.text).join(" ")}`
-            : b.sentences.map((s) => `${s.text}${s.citations.map((c) => ` [[cite:${c.sid}]]`).join("")}`).join(" "),
-        )
-        .join("\n\n");
-      const event = await appendEvent(db, id, "agent:writer", `${proposal.summary}\n\nProposed text for ${body.did}:\n${prose}`, {
-        usage: proposal.usage,
-        latencyMs: proposal.latencyMs,
-        droppedCitations: proposal.droppedCitations,
-      }, body.session);
-      return Response.json({ ...proposal, seq: event.seq, did: body.did });
+      return Response.json(await proposeDraft({ ...run, tab: "writer" }, instruction, body.did));
     }
 
     if (body.action === "support") {
       const claim = body.claim?.trim();
       if (!claim) return Response.json({ error: "Select or type the sentence that needs a citation." }, { status: 400 });
       await appendEvent(db, id, "user", `[to Citation] Find evidence for: "${claim}"`, { role: "citation" }, body.session);
-      const result = await findSupport(await loadLedger(db, id), claim, { calibration, apiKey });
-      await recordUsage(id, result.chars, result.usage?.promptTokens);
-      const event = await appendEvent(
-        db,
-        id,
-        "agent:citation",
-        result.supported
-          ? `Supported by ${result.citations.map((c) => `${c.sid} ("${c.quote}")`).join("; ")}. ${result.note}`
-          : `No source in the project supports this sentence. ${result.note}`,
-        { usage: result.usage, latencyMs: result.latencyMs, droppedCitations: result.droppedCitations },
-        body.session,
-      );
-      return Response.json({ ...result, claim, seq: event.seq });
+      return Response.json(await proposeSupport({ ...run, tab: "citation" }, claim));
     }
 
     return Response.json({ error: "Unknown action." }, { status: 400 });

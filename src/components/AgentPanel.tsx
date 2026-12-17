@@ -1,25 +1,32 @@
 "use client";
 
-import { History, KeyRound, PanelRight, Plus, SquarePen } from "lucide-react";
+import { History, KeyRound, PanelRight, Plus, Square, SquarePen } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
 import { blocksToNodes, type CitationAttrs } from "@/lib/doc/tiptap";
 import type { TimelineEvent } from "@/lib/db";
-import { getTemplate, templateHeading } from "@/lib/templates";
+import { getTemplate, templateHeading, titlePlaceholders } from "@/lib/templates";
 import { keyHeaders, useStoredKey } from "./apiKey";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { chipClass, Markdown, WithRefs, type OpenSource } from "./Markdown";
 import { leaveIfSignedOut } from "./session";
 import type { EditorHandle } from "./DocEditor";
 import { formatTokens, shortSource, type ProjectState, type SourceMeta } from "./types";
 
 type Role = "chat" | "researcher" | "writer" | "citation" | "reviewer";
+type Mode = "auto" | "plan";
+
+const MODES: { id: Mode; label: string; hint: string; does: string }[] = [
+  { id: "auto", label: "Auto", hint: "Acts on its own", does: "Savant acts on its own: it searches the literature, adds sources and writes proposals." },
+  { id: "plan", label: "Plan", hint: "Plans first, changes nothing", does: "Savant changes nothing: it proposes a plan and waits for your approval." },
+];
 
 const ROLES: { id: Role; label: string; does: string; placeholder: string }[] = [
   {
     id: "chat",
-    label: "Chat",
-    does: "Talk about your project. Savant answers with every source, this whole conversation and the draft in view.",
-    placeholder: "Ask anything about your sources or your draft…",
+    label: "Savant",
+    does: "Ask, plan, look for sources or have a section written, in your own words. Savant works out what the request needs and does it.",
+    placeholder: "Ask a question, ask for sources on a topic, or ask for a section…",
   },
   {
     id: "researcher",
@@ -58,34 +65,41 @@ const KIND_LABEL: Record<string, string> = {
   note: "Note",
 };
 
-type OpenSource = (sid: string, highlight?: { start: number; end: number }) => void;
-
-/** Render text with source ids (s0012) as buttons that open the source. */
-function WithRefs(props: { text: string; onOpenSource: OpenSource }) {
-  const parts = props.text.split(/(\[\[cite:s\d+\]\]|\bs\d{3,4}\b)/g);
-  return (
-    <>
-      {parts.map((part, i) => {
-        const sid = part.match(/s\d{3,4}/)?.[0];
-        if (!sid || !/^(\[\[cite:s\d+\]\]|s\d{3,4})$/.test(part)) return <span key={i}>{part}</span>;
-        return (
-          <button key={i} type="button" onClick={() => props.onOpenSource(sid)} className={chipClass}>
-            {sid}
-          </button>
-        );
-      })}
-    </>
-  );
-}
-
-const chipClass = "mx-0.5 rounded bg-[#ededed] px-1 font-mono text-[11px] text-[#171717] hover:bg-[#d4d4d4]";
 const primaryBtn = "rounded bg-[#171717] px-2.5 py-1 text-xs font-medium text-white hover:bg-black disabled:opacity-40";
 const quietBtn =
   "rounded border border-neutral-300 px-2.5 py-1 text-xs text-neutral-800 hover:bg-neutral-100 disabled:opacity-40";
 
+/** A proposal as the panel shows it. It is rebuilt from its event, so it is still there after a reload. */
 type Card =
-  | { id: number; seq: number; session: number; kind: "draft"; did: string; docTitle: string; proposal: DraftProposal; status: "open" | "inserted" | "discarded" }
-  | { id: number; seq: number; session: number; kind: "support"; claim: string; did: string | null; insertAt: number | null; result: SupportResult; inserted: number[] };
+  | {
+      seq: number;
+      session: number;
+      tab: Role;
+      kind: "draft";
+      did: string;
+      docTitle: string;
+      proposal: Pick<DraftProposal, "summary" | "blocks" | "droppedCitations">;
+      status: "open" | "inserted" | "discarded";
+    }
+  | {
+      seq: number;
+      session: number;
+      tab: Role;
+      kind: "support";
+      claim: string;
+      did: string | null;
+      insertAt: number | null;
+      result: Pick<SupportResult, "supported" | "note" | "citations">;
+      inserted: number[];
+    };
+
+/** What only this browser session knows about a proposal: where its sentence is, and what was done with it just now. */
+interface CardState {
+  status?: "inserted" | "discarded";
+  did?: string;
+  insertAt?: number;
+  inserted?: number[];
+}
 
 export interface AgentPanelHandle {
   /** Find evidence for the sentence at the cursor of the open document. */
@@ -105,6 +119,7 @@ export function AgentPanel(props: {
   onOpenSource: OpenSource;
   onOpenFindings: () => void;
   onAddSource: () => void;
+  onDeleteSource: (sid: string) => void;
   /** Template id of the project; decides how inserted headings are set. */
   template: string;
   /** The server has its own SubQ key, so the author's key is optional. */
@@ -113,6 +128,7 @@ export function AgentPanel(props: {
 }) {
   const { projectId, events, sources, context, activeDoc, getEditor, onChanged, onOpenSource } = props;
   const [role, setRole] = useState<Role>("chat");
+  const [mode, setMode] = useState<Mode>("auto");
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<{
     who: string;
@@ -127,17 +143,17 @@ export function AgentPanel(props: {
   const [picked, setPicked] = useState<number | null>(null);
   const session = picked ?? latest;
   const [showSessions, setShowSessions] = useState(false);
-  const [cards, setCards] = useState<Card[]>([]);
+  const [local, setLocal] = useState<Record<number, CardState>>({});
+  const abort = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
-  const cardId = useRef(0);
   const ownKey = useStoredKey();
   const hasKey = Boolean(ownKey) || props.serverKey;
   const [showKey, setShowKey] = useState(false);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [events.length, cards.length, pending?.content, pending?.reasoning, role, session]);
+  }, [events.length, pending?.content, pending?.reasoning, role, session]);
 
   const sourceName = (sid: string) => {
     const s = sources.find((x) => x.sid === sid);
@@ -151,6 +167,7 @@ export function AgentPanel(props: {
       method: "POST",
       headers: { "Content-Type": "application/json", ...keyHeaders() },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.current?.signal,
     });
     const json = await res.json().catch(() => null);
     // 401: no key, or SubQ rejected it. Ask for one.
@@ -164,22 +181,27 @@ export function AgentPanel(props: {
     if (!hasKey) return setShowKey(true);
     setError(null);
     setPending({ who, role: as, session, user, reasoning: "", content: "" });
+    const controller = new AbortController();
+    abort.current = controller;
     try {
       await work();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      // Stopped by the author: not an error.
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
+      abort.current = null;
       setPending(null);
       onChanged();
     }
   }
 
-  const streamChat = (message: string, as: "chat" | "researcher") =>
+  const streamChat = (message: string, as: "chat" | "researcher", how: Mode = mode) =>
     guard(as === "chat" ? "Savant" : "Researcher", as, message, async () => {
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...keyHeaders() },
-        body: JSON.stringify({ message, role: as, session }),
+        body: JSON.stringify({ message, role: as, session, mode: how, did: activeDoc?.did }),
+        signal: abort.current?.signal,
       });
       if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
@@ -199,6 +221,8 @@ export function AgentPanel(props: {
           if (event.type === "reasoning") setPending((p) => p && { ...p, reasoning: p.reasoning + event.text });
           if (event.type === "content") setPending((p) => p && { ...p, content: p.content + event.text });
           if (event.type === "error") setError(event.message ?? "Savant returned an error.");
+          // Savant added a source or proposed text on its own: show it while it carries on.
+          if (event.type === "sources" || event.type === "draft" || event.type === "support") onChanged();
         }
       }
     });
@@ -206,32 +230,16 @@ export function AgentPanel(props: {
   const write = (instruction: string) => {
     if (!activeDoc) return setError("Open the chapter you want the Writer to write into first.");
     const doc = activeDoc;
+    // The proposal arrives with the refreshed history, as a card.
     return guard("Writer", "writer", instruction, async () => {
-      const proposal = await post<DraftProposal & { seq: number }>("agent", { action: "write", instruction, did: doc.did, session });
-      setCards((c) => [
-        ...c,
-        { id: ++cardId.current, seq: proposal.seq, session, kind: "draft", did: doc.did, docTitle: doc.title, proposal, status: "open" },
-      ]);
+      await post("agent", { action: "write", instruction, did: doc.did, session });
     });
   };
 
   const support = (claim: string, at: { did: string; insertAt: number } | null) =>
     guard("Citation", "citation", `Find evidence for: “${claim}”`, async () => {
-      const result = await post<SupportResult & { seq: number }>("agent", { action: "support", claim, session });
-      setCards((c) => [
-        ...c,
-        {
-          id: ++cardId.current,
-          seq: result.seq,
-          session,
-          kind: "support",
-          claim,
-          did: at?.did ?? null,
-          insertAt: at?.insertAt ?? null,
-          result,
-          inserted: [],
-        },
-      ]);
+      const result = await post<{ seq: number }>("agent", { action: "support", claim, session });
+      if (at) setLocal((all) => ({ ...all, [result.seq]: { ...all[result.seq], did: at.did, insertAt: at.insertAt } }));
     });
 
   const citeSelection = () => {
@@ -269,8 +277,17 @@ export function AgentPanel(props: {
       setError(`“${card.docTitle}” is not open. Open the document, then press Insert again.`);
       return;
     }
-    editor.insertBlocks(blocksToNodes(card.proposal.blocks, (level, title) => templateHeading(getTemplate(props.template), level, title)));
-    setCards((all) => all.map((c) => (c.id === card.id ? { ...card, status: "inserted" } : c)));
+    editor.insertBlocks(
+      blocksToNodes(card.proposal.blocks, (level, title) => templateHeading(getTemplate(props.template), level, title)),
+      titlePlaceholders(props.template),
+    );
+    settle(card.seq, "inserted");
+  }
+
+  /** Record what the author did with a proposal, here and with its event. */
+  function settle(seq: number, status: "inserted" | "discarded") {
+    setLocal((all) => ({ ...all, [seq]: { ...all[seq], status } }));
+    void post("agent", { action: "card", seq, status }).catch(() => null);
   }
 
   function insertCitation(card: Extract<Card, { kind: "support" }>, index: number) {
@@ -283,14 +300,34 @@ export function AgentPanel(props: {
     const attrs: CitationAttrs = { sid: c.sid, quote: c.quote, start: c.start, end: c.end };
     // Later insertions go after the chips already placed for this sentence.
     editor.insertCitations(card.insertAt + card.inserted.length * 2, [attrs]);
-    setCards((all) => all.map((x) => (x.id === card.id ? { ...card, inserted: [...card.inserted, index] } : x)));
+    setLocal((all) => ({ ...all, [card.seq]: { ...all[card.seq], inserted: [...card.inserted, index] } }));
   }
 
+  const cards = events.flatMap<Card>((e) => {
+    const c = e.card;
+    if (!c) return [];
+    const mine = local[e.seq] ?? {};
+    const base = { seq: e.seq, session: e.session, tab: c.tab as Role };
+    return c.kind === "draft"
+      ? [{ ...base, kind: "draft", did: c.did, docTitle: c.docTitle, proposal: c, status: mine.status ?? c.status ?? "open" }]
+      : [{ ...base, kind: "support", claim: c.claim, did: mine.did ?? null, insertAt: mine.insertAt ?? null, result: c, inserted: mine.inserted ?? [] }];
+  });
   const hidden = new Set(cards.map((c) => c.seq));
   const current = ROLES.find((r) => r.id === role)!;
   // Each agent tab shows its own exchange, inside the chosen session. Savant still reads everything.
   const shown = events.filter((e) => e.session === session && e.role === role && !hidden.has(e.seq));
-  const shownCards = cards.filter((c) => c.session === session && (c.kind === "draft" ? role === "writer" : role === "citation"));
+  const shownCards = cards.filter((c) => c.session === session && c.tab === role);
+  // Messages and proposals in the order they happened.
+  const timeline = [...shown.map((e) => ({ seq: e.seq, e, card: undefined })), ...shownCards.map((card) => ({ seq: card.seq, e: undefined, card }))].sort(
+    (a, b) => a.seq - b.seq,
+  );
+  const stop = () => abort.current?.abort();
+  // A plan is on the table: the last thing in this tab is Savant's answer to a request made in plan mode.
+  const planReady = role === "chat" && mode === "plan" && !busy && shown[shown.length - 1]?.kind === "assistant";
+  const approvePlan = () => {
+    setMode("auto");
+    void streamChat("[plan approved] Carry out the plan above.", "chat", "auto");
+  };
   const waiting = pending && pending.session === session && pending.role === role ? pending : null;
   const sessions = [...new Set([...events.map((e) => e.session), session])]
     .sort((a, b) => b - a)
@@ -339,8 +376,8 @@ export function AgentPanel(props: {
           <button
             type="button"
             onClick={() => setShowKey(true)}
-            title={ownKey ? "Your SubQ API key is saved in this browser" : "Add your SubQ API key"}
-            aria-label="SubQ API key"
+            title={ownKey ? "API keys: your SubQ key is saved in this browser" : "Add your SubQ API key (Firecrawl and Scite are optional)"}
+            aria-label="API keys"
             className={iconBtn}
           >
             <KeyRound size={16} aria-hidden />
@@ -410,7 +447,7 @@ export function AgentPanel(props: {
           </div>
         )}
         <p className="mt-2 text-xs leading-4 text-neutral-600">{current.does}</p>
-        {role === "writer" && (
+        {(role === "writer" || role === "chat") && (
           <p className="mt-1 text-xs text-neutral-900">
             Writing into: <strong>{activeDoc?.title ?? "no chapter open"}</strong>
           </p>
@@ -422,9 +459,15 @@ export function AgentPanel(props: {
         )}
         {role === "reviewer" && (
           <div className="mt-2 flex gap-1.5">
-            <button type="button" onClick={review} disabled={busy} className={`${primaryBtn} flex-1`}>
-              Check the whole project
-            </button>
+            {busy ? (
+              <button type="button" onClick={stop} className={`${primaryBtn} flex-1`}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" onClick={review} className={`${primaryBtn} flex-1`}>
+                Check the whole project
+              </button>
+            )}
             <button type="button" onClick={props.onOpenFindings} className={quietBtn}>
               Findings ({props.findingsCount})
             </button>
@@ -435,31 +478,66 @@ export function AgentPanel(props: {
       <div className="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-3 text-[13px] leading-5">
         {events.length === 0 && !pending && (
           <ol className="list-decimal space-y-1 pl-5 text-neutral-600">
-            <li>Add your sources with the + below or in the left panel (PDF, Word, text or a link).</li>
-            <li>Discuss them here. Nothing is summarised or forgotten.</li>
-            <li>Ask the Writer for a section, then insert it into the chapter.</li>
+            <li>Add your sources with the + below or in the left panel (PDF, Word, text or a link), or ask Savant to find them.</li>
+            <li>Ask for anything here: a question, a plan, a section. Nothing is summarised or forgotten.</li>
+            <li>Review what Savant proposes, then insert it into the chapter.</li>
             <li>Run the Reviewer to catch contradictions before you submit.</li>
           </ol>
         )}
         {events.length > 0 && shown.length === 0 && shownCards.length === 0 && !waiting && (
           <p className="text-neutral-500">
-            Nothing with the {current.label === "Chat" ? "chat" : current.label} in session {session} yet.
+            Nothing with {role === "chat" ? "Savant" : `the ${current.label}`} in session {session} yet.
           </p>
         )}
-        {shown.map((e) => (
+        {timeline.map(({ e, card }) => {
+          if (e) return (
             <div key={e.seq} className={e.kind === "user" ? "rounded bg-[#f5f5f5] px-2 py-1.5" : ""}>
               <p className="mb-0.5 text-[11px] font-medium text-neutral-500">
                 {KIND_LABEL[e.kind] ?? e.kind} <span className="font-mono font-normal">e{e.seq}</span>
               </p>
-              <div className="whitespace-pre-wrap text-neutral-900">
-                <WithRefs text={e.content} onOpenSource={onOpenSource} />
-              </div>
+              {e.kind === "user" ? (
+                <div className="whitespace-pre-wrap text-neutral-900">
+                  <WithRefs text={e.content} onOpenSource={onOpenSource} />
+                </div>
+              ) : (
+                <Markdown text={e.content} onOpenSource={onOpenSource} />
+              )}
+              {e.added && (
+                <div className="mt-2 rounded border border-neutral-300">
+                  <p className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1 text-[11px] font-medium text-neutral-500">
+                    Sources Savant added · remove any you do not want
+                  </p>
+                  <ul>
+                    {e.added.map((a) => {
+                      const kept = sources.some((x) => x.sid === a.sid);
+                      return (
+                        <li key={a.sid} className="flex items-center gap-1.5 border-b border-neutral-100 px-2 py-1 last:border-b-0">
+                          <span className={`min-w-0 flex-1 truncate text-xs ${kept ? "text-neutral-900" : "text-neutral-400 line-through"}`} title={a.title}>
+                            <span className="font-mono">{a.sid}</span> {a.title}
+                          </span>
+                          {kept ? (
+                            <>
+                              <button type="button" className={quietBtn} onClick={() => onOpenSource(a.sid)}>
+                                Open
+                              </button>
+                              <button type="button" className={quietBtn} onClick={() => props.onDeleteSource(a.sid)}>
+                                Remove
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-neutral-500">Removed</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
-        ))}
-
-        {shownCards.map((card) =>
-          card.kind === "draft" ? (
-            <section key={card.id} className="rounded border border-neutral-300">
+          );
+          if (!card) return null;
+          return card.kind === "draft" ? (
+            <section key={card.seq} className="rounded border border-neutral-300">
               <header className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1.5">
                 <p className="text-[11px] font-medium text-neutral-500">Writer · proposal for {card.docTitle}</p>
                 <p className="text-neutral-900">{card.proposal.summary}</p>
@@ -496,12 +574,12 @@ export function AgentPanel(props: {
                 {card.status === "open" ? (
                   <>
                     <button type="button" className={primaryBtn} onClick={() => insertDraft(card)}>
-                      Insert at cursor
+                      Insert
                     </button>
                     <button
                       type="button"
                       className={quietBtn}
-                      onClick={() => setCards((all) => all.map((c) => (c.id === card.id ? { ...card, status: "discarded" } : c)))}
+                      onClick={() => settle(card.seq, "discarded")}
                     >
                       Discard
                     </button>
@@ -516,7 +594,7 @@ export function AgentPanel(props: {
               </footer>
             </section>
           ) : (
-            <section key={card.id} className="rounded border border-neutral-300">
+            <section key={card.seq} className="rounded border border-neutral-300">
               <header className="border-b border-neutral-200 bg-[#fafafa] px-2 py-1.5">
                 <p className="text-[11px] font-medium text-neutral-500">
                   Citation · {card.result.supported ? "evidence found" : "no supporting source"}
@@ -549,8 +627,8 @@ export function AgentPanel(props: {
                 )}
               </div>
             </section>
-          ),
-        )}
+          );
+        })}
 
         {waiting && (
           <>
@@ -563,11 +641,19 @@ export function AgentPanel(props: {
               {!waiting.content && (
                 <p className="line-clamp-4 whitespace-pre-wrap text-xs italic text-neutral-500">{waiting.reasoning || reading}</p>
               )}
-              <div className="whitespace-pre-wrap text-neutral-900">{waiting.content}</div>
+              <Markdown text={waiting.content} onOpenSource={onOpenSource} />
             </div>
           </>
         )}
         {pending && !waiting && <p className="text-xs italic text-neutral-500">{pending.who} is working in another tab…</p>}
+        {planReady && (
+          <div className="flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
+            <p className="min-w-0 flex-1 text-xs leading-4 text-neutral-800">Approve the plan to let Savant carry it out, or reply to change it.</p>
+            <button type="button" onClick={approvePlan} className={primaryBtn}>
+              Approve and run
+            </button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="rounded bg-red-50 px-2 py-1.5 text-red-800">
             {error}
@@ -608,10 +694,35 @@ export function AgentPanel(props: {
             >
               <Plus size={14} aria-hidden />
             </button>
-            <span className="mr-auto text-[11px] text-neutral-500">Enter to send · Shift+Enter for a new line</span>
-            <button type="submit" disabled={busy || !input.trim()} className={primaryBtn}>
-              {role === "writer" ? "Write" : role === "citation" ? "Find evidence" : "Send"}
+            {role === "chat" && (
+              <div className="flex overflow-hidden rounded border border-neutral-300" role="radiogroup" aria-label="Mode">
+                {MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m.id}
+                    title={m.does}
+                    onClick={() => setMode(m.id)}
+                    className={`px-2 py-0.5 text-xs ${mode === m.id ? "bg-[#171717] text-white" : "bg-white text-neutral-700 hover:bg-neutral-100"}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <span className="mr-auto min-w-0 truncate text-[11px] text-neutral-500">
+              {role === "chat" ? MODES.find((m) => m.id === mode)!.hint : "Enter to send · Shift+Enter for a new line"}
+            </span>
+            {busy ? (
+              <button type="button" onClick={stop} className={`${primaryBtn} flex items-center gap-1`} title="Stop what the agent is doing. What it already did stays.">
+                <Square size={10} fill="currentColor" aria-hidden /> Stop
+              </button>
+            ) : (
+            <button type="submit" disabled={!input.trim()} className={primaryBtn}>
+              {role === "writer" ? "Write" : role === "citation" ? "Find evidence" : role === "chat" && mode === "plan" ? "Plan" : "Send"}
             </button>
+            )}
           </div>
         </form>
       )}

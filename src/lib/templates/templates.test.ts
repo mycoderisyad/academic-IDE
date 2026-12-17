@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { docToText } from "../doc/tiptap";
-import { chapterDoc, getTemplate, referencesTitle, TEMPLATES, writerGuide } from "./index";
+import { chapterDoc, getTemplate, referencesTitle, TEMPLATES, titlePlaceholders, writerGuide } from "./index";
 
 describe("templates", () => {
   it("have unique ids and at least one chapter", () => {
@@ -18,6 +18,14 @@ describe("templates", () => {
     expect(docToText(doc)).toContain("VI. CONCLUSION");
     expect(ieee.citationStyle).toBe("ieee");
     expect(referencesTitle("ieee")).toBe("REFERENCES");
+  });
+
+  it("know which title headings are stand-ins", () => {
+    expect(titlePlaceholders("jurnal")).toEqual(["Title"]);
+    expect(titlePlaceholders("apa")).toEqual(["Paper Title", "Paper Title"]);
+    // A chapter heading is real text, not a stand-in.
+    expect(titlePlaceholders("skripsi")).toEqual(["Judul Skripsi"]);
+    expect(titlePlaceholders("buku")).toEqual([]);
   });
 
   it("give the Writer the conventions of the format, and nothing for a blank document", () => {

@@ -13,9 +13,10 @@ This README also reports a pre-registered benchmark of the main claim. **The hyp
 - **Word-like editor.** Paginated pages (A4, Letter or Legal, margins, orientation), fonts, headings, lists, tables, images, formulas (LaTeX), page numbers per chapter, zoom.
 - **One project, three panels.** Chapters with their outline and the source list on the left, the document in the middle, the agents on the right.
 - **Sources.** Add a PDF, DOCX, TXT or MD file, or a link. Title, authors, year and DOI are extracted and can be edited.
-- **Four agents on the same context.**
+- **Savant, one agent for plain requests.** Ask a question, ask for sources on a topic, or ask for a section, without choosing a tool first. In *Auto* mode Savant searches the open-access literature (OpenAlex), adds the full text of the works it picks as sources, and hands writing to the Writer. In *Plan* mode it changes nothing: it proposes a plan with real candidate works and waits for "Approve and run". With a Firecrawl key it can also search the web. Sources it adds are listed under its answer with a Remove button, a running turn can be stopped, and proposals stay in the panel with their Insert button after a reload.
+- **Four specialist agents on the same context.**
   - *Researcher* surveys all sources for a question.
-  - *Writer* proposes text with a citation after every sentence that relies on a source. You insert or discard it.
+  - *Writer* proposes text with a citation after every sentence that relies on a source. You insert or discard it. Inserted text is filed under the headings the chapter already has, so a template's outline is filled in, not repeated.
   - *Citation* finds a supporting passage for a sentence you wrote, or says that no source supports it.
   - *Reviewer* scans the whole project for contradictions: draft against sources, draft against earlier decisions, discussion against sources, chapter against chapter, source against source.
 - **Sessions that do not forget.** Each agent has its own tab, and you can start a new chat session or go back to an earlier one. Sessions only tidy the panel: Savant still reads all of them on every request.
@@ -158,7 +159,8 @@ One long-context run is a single request of 12 to 17 minutes. One RAG run is 954
 
 - Single user, local only: no accounts, no collaboration, no deployment setup.
 - Four citation styles from a small built-in formatter. Articles, books and web pages are formatted the same way.
-- The Researcher works on the sources already in the project; it does not search the web. Scite and Firecrawl adapters were planned and not built.
+- Savant finds literature through OpenAlex only, and only open-access works whose full text it can download; publishers that refuse automated downloads are skipped. Without `OPENALEX_API_KEY` the searches share a small free daily budget per IP address. A Firecrawl key (optional, in the key dialog or `FIRECRAWL_API_KEY`) is used as a second attempt for those pages. Scite's public citation tallies are shown to Savant with each search result; Scite search is not used.
+- The Researcher works on the sources already in the project; it does not search the web.
 - PDF export uses the browser's print dialog, so page breaks can differ slightly from the editor.
 - No find and replace, custom paper sizes, track changes or comments.
 - Templates do not reproduce a publisher's full layout: the IEEE template is single column with one margin value, and line spacing and font size stay at the editor defaults.

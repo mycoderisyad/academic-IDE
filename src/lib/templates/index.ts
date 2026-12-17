@@ -275,6 +275,15 @@ export function chapterDoc(chapter: TemplateChapter, template?: Template): Node 
   return { type: "doc", content };
 }
 
+/** Level 1 headings that stand in for the real title; the Writer's title replaces them. */
+export function titlePlaceholders(templateId: string): string[] {
+  const stand = /^(title|paper title|report title|judul skripsi)$/i;
+  return getTemplate(templateId)
+    .chapters.flatMap((c) => c.outline)
+    .filter(([level, value]) => level === 1 && stand.test(value))
+    .map(([, value]) => value);
+}
+
 export const referencesTitle = (templateId: string): string => getTemplate(templateId).referencesTitle ?? "References";
 
 /** What the Writer is told about the format of this project. Empty for a template without conventions. */

@@ -9,6 +9,22 @@
 
 export const SAVANT_KEY_HEADER = "x-subq-key";
 
+/** Optional keys of services that help with sources. Same transport, same rule: never stored. */
+export const FIRECRAWL_KEY_HEADER = "x-firecrawl-key";
+export const SCITE_KEY_HEADER = "x-scite-key";
+
+export interface ServiceKeys {
+  firecrawl?: string;
+  scite?: string;
+}
+
+export function serviceKeysFromRequest(request: Request): ServiceKeys {
+  return {
+    firecrawl: request.headers.get(FIRECRAWL_KEY_HEADER)?.trim() || undefined,
+    scite: request.headers.get(SCITE_KEY_HEADER)?.trim() || undefined,
+  };
+}
+
 export function keyFromRequest(request: Request): string | undefined {
   return request.headers.get(SAVANT_KEY_HEADER)?.trim() || undefined;
 }

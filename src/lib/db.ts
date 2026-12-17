@@ -1,6 +1,7 @@
 import { createClient, type Client, type InValue, type ResultSet } from "@libsql/client";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { CitationAttrs, DraftBlock } from "./doc/tiptap";
 import type { AgentRole, DraftDocument, EventKind, Ledger, LedgerEvent, Source, SourceKind } from "./ledger/schema";
 
 /**
@@ -332,10 +333,46 @@ const KIND_ROLE: Partial<Record<EventKind, AgentRole>> = {
   "agent:reviewer": "reviewer",
 };
 
+/**
+ * What an agent proposed, kept with its event so the panel can show the
+ * proposal with its buttons again after a reload. `tab` is the agent tab the
+ * request was made in.
+ */
+export type EventCard =
+  | {
+      kind: "draft";
+      tab: AgentRole;
+      did: string;
+      docTitle: string;
+      summary: string;
+      blocks: DraftBlock[];
+      droppedCitations: number;
+      /** Set once the author inserted or discarded the proposal. */
+      status?: "inserted" | "discarded";
+    }
+  | { kind: "support"; tab: AgentRole; claim: string; supported: boolean; note: string; citations: CitationAttrs[]; droppedCitations: number };
+
 /** An event as the agent panel shows it: with the agent it belongs to and its chat session. */
 export interface TimelineEvent extends LedgerEvent {
   role: AgentRole;
   session: number;
+  card?: EventCard;
+  /** Sources Savant added on its own during this turn. */
+  added?: { sid: string; title: string }[];
+}
+
+/** Merge fields into the stored details of one event. The text the model reads never changes. */
+export async function patchEventMeta(db: Db, projectId: string, seq: number, patch: (meta: Record<string, unknown>) => Record<string, unknown>): Promise<boolean> {
+  const [row] = await all<{ meta: string }>(db, "SELECT meta FROM event WHERE project_id = ? AND seq = ?", projectId, seq);
+  if (!row) return false;
+  let meta: Record<string, unknown> = {};
+  try {
+    meta = JSON.parse(row.meta) as Record<string, unknown>;
+  } catch {
+    // unreadable details are replaced
+  }
+  await run(db, "UPDATE event SET meta = ? WHERE project_id = ? AND seq = ?", JSON.stringify(patch(meta)), projectId, seq);
+  return true;
 }
 
 export async function listTimeline(db: Db, projectId: string): Promise<TimelineEvent[]> {
@@ -346,14 +383,24 @@ export async function listTimeline(db: Db, projectId: string): Promise<TimelineE
   );
   return rows.map((e) => {
     const kind = e.kind as EventKind;
-    let asked: unknown;
+    let meta: { role?: unknown; card?: EventCard; added?: TimelineEvent["added"] } = {};
     try {
-      asked = (JSON.parse(e.meta) as { role?: unknown }).role;
+      meta = JSON.parse(e.meta) as typeof meta;
     } catch {
-      asked = undefined;
+      // an event without readable details is still shown
     }
+    const asked = meta.role;
     const role = KIND_ROLE[kind] ?? (typeof asked === "string" && asked in ROLE_SET ? (asked as AgentRole) : "chat");
-    return { seq: Number(e.seq), kind, content: e.content, at: e.at, role, session: Number(e.session) };
+    return {
+      seq: Number(e.seq),
+      kind,
+      content: e.content,
+      at: e.at,
+      role,
+      session: Number(e.session),
+      ...(meta.card?.kind ? { card: meta.card } : {}),
+      ...(Array.isArray(meta.added) && meta.added.length ? { added: meta.added } : {}),
+    };
   });
 }
 

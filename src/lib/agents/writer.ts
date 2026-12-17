@@ -79,7 +79,7 @@ const supportSchema = {
   },
 } as const;
 
-const WRITER_TASK = (instruction: string, target: string, guide = "") =>
+const WRITER_TASK = (instruction: string, target: string, guide = "", headings: string[] = []) =>
   `
 You are the Writer agent. Write academic prose for the draft document ${target}.
 
@@ -95,6 +95,15 @@ Requirements:
 - Do not state anything the sources do not support. Sentences that are your own framing or
   transition need no citation.
 - Return only new text to insert. Do not repeat text that is already in the draft.
+- When your text belongs under a heading the document already has, repeat that heading exactly
+  as it is written there (same number, same wording, same language, even when your prose is in
+  another language) and put the text below it: the editor files the text under the existing
+  heading. Never renumber, reword or translate an existing heading, and do not return a heading
+  you have no text for.${
+    headings.length
+      ? `\n- Headings the document has now, in order: ${headings.map((h) => `"${h}"`).join(", ")}. A level 1 heading that is only a stand-in ("Title", "Paper Title") is replaced by the real title when you return one as a level 1 heading.`
+      : ""
+  }
 - Do not copy footnote or reference markers such as [34] from a source into your sentences.
 - Write mathematics as LaTeX between dollar signs inside the sentence, for example $r = 0.42$
   or $\\bar{x} = \\frac{1}{n}\\sum x_i$. It is shown as a typeset formula.
@@ -148,6 +157,8 @@ interface Common {
   effort?: "low" | "high" | "max";
   /** The author's own SubQ key; the server's key is used without it. */
   apiKey?: string;
+  /** Aborts the request when the author stops it. */
+  signal?: AbortSignal;
 }
 
 export interface DraftProposal {
@@ -169,7 +180,13 @@ export async function runWriter(
   const target = ledger.documents.find((d) => d.did === targetDid);
   const serialized = serializeLedger(
     ledger,
-    WRITER_TASK(instruction, target ? `${target.did} ("${target.title}")` : targetDid, options.guide),
+    WRITER_TASK(
+      instruction,
+      target ? `${target.did} ("${target.title}")` : targetDid,
+      options.guide,
+      // The draft is stored as text with Markdown-style heading lines.
+      (target?.text.match(/^#{1,3} .+$/gm) ?? []).map((line) => line.replace(/^#+ /, "").trim()),
+    ),
   );
   const result = await complete({
     messages: serialized.messages,
@@ -181,6 +198,7 @@ export async function runWriter(
     jsonSchema: draftSchema,
     metadata: { agent: "writer" },
     apiKey: options.apiKey,
+    signal: options.signal,
   });
   if (result.finishReason === "length") throw new Error("The Writer's answer was cut off; ask for a shorter section.");
   const parsed = JSON.parse(result.content) as {
@@ -233,6 +251,7 @@ export async function findSupport(ledger: Ledger, claim: string, options: Common
     jsonSchema: supportSchema,
     metadata: { agent: "citation" },
     apiKey: options.apiKey,
+    signal: options.signal,
   });
   const parsed = JSON.parse(result.content) as { supported: boolean; note: string; citations: RawCite[] };
   const { kept, dropped } = ground(new QuoteIndex(ledger), parsed.citations);

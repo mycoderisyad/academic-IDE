@@ -13,7 +13,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { PaginationPlus } from "tiptap-pagination-plus";
 import type { PageNumbering } from "@/lib/db";
-import { citation, text, type CitationAttrs, type Node } from "@/lib/doc/tiptap";
+import { citation, mergeBlocks, text, type CitationAttrs, type Node } from "@/lib/doc/tiptap";
 import { Citation } from "./citations";
 import { Ribbon } from "./Ribbon";
 import { PAPER_MM, type DocumentState, type PageSetup } from "./types";
@@ -31,8 +31,8 @@ export interface EditorHandle {
   did: string;
   /** The selected text, or the sentence around the cursor, and where a citation for it belongs. */
   claim: () => { text: string; insertAt: number } | null;
-  /** Insert generated blocks after the block that holds the cursor. */
-  insertBlocks: (nodes: Node[]) => void;
+  /** Insert generated blocks: under the headings the chapter already has, otherwise after the block that holds the cursor. */
+  insertBlocks: (nodes: Node[], placeholders?: string[]) => void;
   /** Insert citation chips at a position returned by `claim`. */
   insertCitations: (at: number, cites: CitationAttrs[]) => void;
 }
@@ -79,9 +79,17 @@ function handleFor(did: string, editor: Editor): EditorHandle {
   return {
     did,
     claim: () => claimAt(editor),
-    insertBlocks: (nodes) => {
+    insertBlocks: (nodes, placeholders) => {
       const { $to } = editor.state.selection;
-      if ($to.depth === 1 && $to.parent.type.name === "paragraph" && $to.parent.content.size === 0) {
+      const onEmpty = $to.depth === 1 && $to.parent.type.name === "paragraph" && $to.parent.content.size === 0;
+      // Text for headings the chapter already has (a template outline) is filed under them, not added as a second copy.
+      const current = (editor.getJSON().content ?? []) as Node[];
+      const merged = mergeBlocks(current, nodes, $to.depth >= 1 ? $to.index(0) + (onEmpty ? 0 : 1) : current.length, placeholders);
+      if (merged) {
+        editor.chain().focus().insertContentAt({ from: 0, to: editor.state.doc.content.size }, merged).run();
+        return;
+      }
+      if (onEmpty) {
         // An empty paragraph is a placeholder: the new text takes its place.
         editor.chain().focus().insertContentAt({ from: $to.before(1), to: $to.after(1) }, nodes).run();
         return;

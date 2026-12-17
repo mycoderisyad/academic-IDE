@@ -4,6 +4,7 @@ import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 import { normalizeText } from "../ledger/serialize";
 import { complete } from "../savant/client";
+import { firecrawlKey, firecrawlScrape } from "./firecrawl";
 
 /**
  * Turn a file or a link into plain text plus bibliographic metadata.
@@ -71,6 +72,22 @@ export async function extractLink(raw: string): Promise<Extracted> {
   const text = normalizeText(article?.textContent ?? "");
   if (text.length < 200) throw new Error("Could not find readable article text at this link.");
   return { text, titleHint: article?.title ?? null, url: url.href };
+}
+
+/**
+ * Read a link directly; when the site refuses or serves a page without the
+ * text and a Firecrawl key is at hand, read it through Firecrawl instead.
+ * `minChars` is what counts as the text being there.
+ */
+export async function readLink(raw: string, firecrawl?: string, minChars = 200): Promise<Extracted> {
+  const key = firecrawlKey(firecrawl);
+  try {
+    const direct = await extractLink(raw);
+    if (direct.text.length >= minChars || !key) return direct;
+  } catch (error) {
+    if (!key) throw error;
+  }
+  return firecrawlScrape(assertPublicUrl(raw.trim()).href, key);
 }
 
 const DOI = /\b10\.\d{4,9}\/[^\s"<>]+/;

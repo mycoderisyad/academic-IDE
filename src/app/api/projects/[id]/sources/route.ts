@@ -7,8 +7,8 @@ import {
   type NewSource,
 } from "@/lib/db";
 import { normalizeText, sha256 } from "@/lib/ledger/serialize";
-import { keyFromRequest } from "@/lib/savant/key";
-import { extractFile, extractLink, extractMetadata, type Extracted } from "@/lib/sources/ingest";
+import { keyFromRequest, serviceKeysFromRequest } from "@/lib/savant/key";
+import { extractFile, extractMetadata, readLink, type Extracted } from "@/lib/sources/ingest";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -61,7 +61,8 @@ export async function POST(request: Request, { params }: Ctx) {
     } else {
       body = (await request.json()) as Body;
       if (body.url && !body.text) {
-        extracted = await extractLink(body.url);
+        // A site that refuses the download is read through Firecrawl when the author has a key for it.
+        extracted = await readLink(body.url, serviceKeysFromRequest(request).firecrawl);
         kind = "link";
       }
     }

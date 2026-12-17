@@ -1,0 +1,73 @@
+import { appendEvent, loadLedger, type Db, type EventCard, type ProjectRow } from "../db";
+import type { AgentRole } from "../ledger/schema";
+import { projectCalibration, recordUsage } from "../project";
+import { writerGuide } from "../templates";
+import { findSupport, runWriter, type DraftProposal, type SupportResult } from "./writer";
+
+/**
+ * The Writer and Citation agents as the routes run them: one request over the
+ * whole ledger, usage recorded, and the outcome appended to the history so
+ * later turns know what was proposed. Shared by the agent buttons and by
+ * Savant when it decides to write or look for evidence on its own.
+ */
+
+interface Run {
+  db: Db;
+  project: ProjectRow;
+  session?: number;
+  apiKey?: string;
+  /** The agent tab the request came from; the proposal is shown there. */
+  tab: AgentRole;
+  signal?: AbortSignal;
+}
+
+export async function proposeDraft(run: Run, instruction: string, did: string): Promise<DraftProposal & { seq: number; did: string }> {
+  const { db, project } = run;
+  const proposal = await runWriter(await loadLedger(db, project.id), instruction, did, {
+    calibration: projectCalibration(project),
+    guide: writerGuide(project.template),
+    apiKey: run.apiKey,
+    signal: run.signal,
+  });
+  const docTitle = (await loadLedger(db, project.id)).documents.find((d) => d.did === did)?.title ?? did;
+  const card: EventCard = { kind: "draft", tab: run.tab, did, docTitle, summary: proposal.summary, blocks: proposal.blocks, droppedCitations: proposal.droppedCitations };
+  await recordUsage(project.id, proposal.chars, proposal.usage?.promptTokens);
+  const prose = proposal.blocks
+    .map((b) =>
+      b.type === "heading"
+        ? `${"#".repeat(b.level)} ${b.sentences.map((s) => s.text).join(" ")}`
+        : b.sentences.map((s) => `${s.text}${s.citations.map((c) => ` [[cite:${c.sid}]]`).join("")}`).join(" "),
+    )
+    .join("\n\n");
+  const event = await appendEvent(
+    db,
+    project.id,
+    "agent:writer",
+    `${proposal.summary}\n\nProposed text for ${did}:\n${prose}`,
+    { usage: proposal.usage, latencyMs: proposal.latencyMs, droppedCitations: proposal.droppedCitations, card },
+    run.session,
+  );
+  return { ...proposal, seq: event.seq, did };
+}
+
+export async function proposeSupport(run: Run, claim: string): Promise<SupportResult & { seq: number; claim: string }> {
+  const { db, project } = run;
+  const result = await findSupport(await loadLedger(db, project.id), claim, {
+    calibration: projectCalibration(project),
+    apiKey: run.apiKey,
+    signal: run.signal,
+  });
+  const card: EventCard = { kind: "support", tab: run.tab, claim, supported: result.supported, note: result.note, citations: result.citations, droppedCitations: result.droppedCitations };
+  await recordUsage(project.id, result.chars, result.usage?.promptTokens);
+  const event = await appendEvent(
+    db,
+    project.id,
+    "agent:citation",
+    result.supported
+      ? `Supported by ${result.citations.map((c) => `${c.sid} ("${c.quote}")`).join("; ")}. ${result.note}`
+      : `No source in the project supports this sentence. ${result.note}`,
+    { usage: result.usage, latencyMs: result.latencyMs, droppedCitations: result.droppedCitations, card },
+    run.session,
+  );
+  return { ...result, claim, seq: event.seq };
+}

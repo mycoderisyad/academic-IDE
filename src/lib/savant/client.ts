@@ -26,8 +26,17 @@ export interface SavantUsage {
   totalTokens: number;
 }
 
+/** A function call the model asked for, as it is sent back in the next request. */
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+
+/** The ledger blocks, plus the tool exchange of an agent turn that is still running. */
+export type SavantMessage =
+  | ChatMessage
+  | { role: "assistant"; content: string | null; tool_calls: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
 export interface SavantRequest {
-  messages: ChatMessage[];
+  messages: SavantMessage[];
   /** Estimated input tokens, used for pacing against the rate limits. */
   estimatedInputTokens: number;
   /** Same key for every request of one project, so the prefix can be cached. */
@@ -37,6 +46,8 @@ export interface SavantRequest {
   /** JSON Schema for structured output. */
   jsonSchema?: { name: string; schema: Record<string, unknown> };
   tools?: OpenAI.Chat.Completions.ChatCompletionTool[];
+  /** "none" makes the model answer in text even though tools are declared. */
+  toolChoice?: "auto" | "none";
   metadata?: Record<string, string>;
   signal?: AbortSignal;
   /** The author's own SubQ key, see ./key. Without it the server's SUBQ_API_KEY is used. */
@@ -144,6 +155,7 @@ function buildBody(req: SavantRequest, stream: boolean): Record<string, unknown>
   if (req.maxTokens) body.max_tokens = req.maxTokens;
   if (req.metadata) body.metadata = req.metadata;
   if (req.tools?.length) body.tools = req.tools;
+  if (req.tools?.length && req.toolChoice) body.tool_choice = req.toolChoice;
   if (req.jsonSchema) {
     body.response_format = {
       type: "json_schema",
@@ -216,7 +228,7 @@ export type StreamEvent =
 
 /**
  * Streaming request for the chat panel. Reasoning deltas arrive before the
- * answer. A stream that ends without a finish reason is treated as failed,
+ * answer; function calls are collected and returned with the result. A stream that ends without a finish reason is treated as failed,
  * because SubQ closes the connection without an error event.
  */
 export async function* stream(req: SavantRequest): AsyncGenerator<StreamEvent> {
@@ -233,12 +245,13 @@ export async function* stream(req: SavantRequest): AsyncGenerator<StreamEvent> {
   let finishReason: string | null = null;
   let usage: SavantUsage | null = null;
   let id: string | null = null;
+  const calls: ToolCall[] = [];
   for await (const chunk of response) {
     id ??= chunk.id ?? null;
     if (chunk.usage) usage = toUsage(chunk.usage as RawUsage);
     const choice = chunk.choices?.[0];
     if (!choice) continue;
-    const delta = choice.delta as { content?: string | null; reasoning?: string | null };
+    const delta = choice.delta as OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta & { reasoning?: string | null };
     if (delta?.reasoning) {
       reasoning += delta.reasoning;
       yield { type: "reasoning", text: delta.reasoning };
@@ -246,6 +259,12 @@ export async function* stream(req: SavantRequest): AsyncGenerator<StreamEvent> {
     if (delta?.content) {
       content += delta.content;
       yield { type: "content", text: delta.content };
+    }
+    for (const part of delta?.tool_calls ?? []) {
+      const call = (calls[part.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+      if (part.id) call.id = part.id;
+      if (part.function?.name) call.function.name += part.function.name;
+      if (part.function?.arguments) call.function.arguments += part.function.arguments;
     }
     if (choice.finish_reason) finishReason = choice.finish_reason;
   }
@@ -258,7 +277,7 @@ export async function* stream(req: SavantRequest): AsyncGenerator<StreamEvent> {
       content,
       reasoning: reasoning || null,
       finishReason,
-      toolCalls: [],
+      toolCalls: calls.filter(Boolean) as SavantResult["toolCalls"],
       usage,
       latencyMs: Date.now() - started,
       id,

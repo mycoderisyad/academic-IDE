@@ -367,6 +367,10 @@ export function Workspace({ projectId }: { projectId: string }) {
             onOpenSource={(sid, highlight) => open({ kind: "source", sid, highlight })}
             onOpenFindings={() => open({ kind: "findings" })}
             onAddSource={() => setAdding(true)}
+            onDeleteSource={(sid) => {
+              close(`src:${sid}`);
+              void send(`/sources?sid=${sid}`, "DELETE");
+            }}
             template={state.project.template}
             serverKey={state.serverKey}
             onHide={() => setShowRight(false)}
