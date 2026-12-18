@@ -430,6 +430,7 @@ export function Workspace({ projectId }: { projectId: string }) {
             findingsCount={state.findings.length}
             context={context}
             activeDoc={target ? { did: target.did, title: target.title } : null}
+            documents={state.documents}
             getEditor={getEditor}
             onChanged={() => void refresh()}
             onOpenSource={(sid, highlight) => open({ kind: "source", sid, highlight })}

@@ -1,11 +1,12 @@
 "use client";
 
-import { History, KeyRound, PanelRight, Plus, Square, SquarePen } from "lucide-react";
+import { ArrowUp, Brain, ChevronDown, KeyRound, PanelRight, Plus, Square, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { DraftProposal, SupportResult } from "@/lib/agents/writer";
+import { EMPTY_DRAFT } from "@/lib/agents/empty";
 import { QUESTIONS_HEAD } from "@/lib/agents/questions";
 import type { FigureSpec } from "@/lib/doc/figure";
-import { blocksToNodes, type CitationAttrs, type Picture } from "@/lib/doc/tiptap";
+import { blocksToNodes, routeBlocks, type CitationAttrs, type Picture } from "@/lib/doc/tiptap";
 import type { AuthorQuestion, TimelineEvent } from "@/lib/db";
 import { getTemplate, templateHeading, titlePlaceholders } from "@/lib/templates";
 import { keyHeaders, useStoredKey } from "./apiKey";
@@ -13,17 +14,47 @@ import { ApiKeyDialog } from "./ApiKeyDialog";
 import { clamp, startDrag } from "./drag";
 import { figureDataUrl, figurePicture } from "./figure";
 import { chipClass, Markdown, WithRefs, type OpenSource } from "./Markdown";
+import { Picker, type PickerOption } from "./Picker";
 import { leaveIfSignedOut } from "./session";
 import type { EditorHandle } from "./DocEditor";
 import { formatTokens, shortSource, type ProjectState, type SourceMeta } from "./types";
 
 type Role = "chat" | "researcher" | "writer" | "citation" | "reviewer";
-type Mode = "auto" | "plan";
+/** What happens with what the agents propose. "plan" belongs to Savant alone. */
+type Mode = "review" | "auto" | "plan";
+/** How Savant runs on the server: acting on its own, or planning only. */
+type How = "auto" | "plan";
+/** "default" leaves the level to each agent; the others are the levels SubQ documents for reasoning_effort. */
+type Effort = "default" | "low" | "high" | "max";
 
-const MODES: { id: Mode; label: string; hint: string; does: string }[] = [
-  { id: "auto", label: "Auto", hint: "Acts on its own", does: "Savant acts on its own: it searches the literature, adds sources and writes proposals." },
-  { id: "plan", label: "Plan", hint: "Plans first, changes nothing", does: "Savant changes nothing: it proposes a plan and waits for your approval." },
+const MODES: PickerOption<Mode>[] = [
+  { id: "review", label: "Review", hint: "The agent proposes text and citations; you insert each one yourself." },
+  { id: "auto", label: "Auto-insert", hint: "Proposals go straight into the document, under their headings. Undo with Ctrl+Z." },
+  { id: "plan", label: "Plan", hint: "Savant changes nothing: it proposes a plan and waits for your approval." },
 ];
+
+const EFFORTS: PickerOption<Effort>[] = [
+  { id: "default", label: "Default", hint: "Each agent uses the level tuned for it: Savant and the Writer low, Citation and Reviewer high." },
+  { id: "low", label: "Low", hint: "Least reasoning: fastest and cheapest." },
+  { id: "high", label: "High", hint: "More reasoning for analysis and drafting. Slower: a long section can run into the time limit of one request." },
+  { id: "max", label: "Max", hint: "Most reasoning, for hard questions over long inputs. Slowest and costliest." },
+];
+
+/** The author's choices in the message box, kept in this browser. */
+const PREFS_KEY = "academic-ide:agent-prefs";
+
+function storedPrefs(): { mode: Mode; effort: Effort } {
+  const initial = { mode: "review" as Mode, effort: "default" as Effort };
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? "{}") as { mode?: string; effort?: string };
+    return {
+      mode: MODES.find((m) => m.id === saved.mode)?.id ?? initial.mode,
+      effort: EFFORTS.find((e) => e.id === saved.effort)?.id ?? initial.effort,
+    };
+  } catch {
+    return initial;
+  }
+}
 
 const ROLES: { id: Role; label: string; does: string; placeholder: string }[] = [
   {
@@ -82,7 +113,7 @@ type Card =
       kind: "draft";
       did: string;
       docTitle: string;
-      proposal: Pick<DraftProposal, "summary" | "blocks" | "droppedCitations"> & { droppedFigures?: number };
+      proposal: Pick<DraftProposal, "summary" | "blocks" | "droppedCitations"> & { droppedFigures?: number; unused?: string[] };
       status: "open" | "inserted" | "discarded";
     }
   | {
@@ -180,6 +211,8 @@ export function AgentPanel(props: {
   findingsCount: number;
   context: ProjectState["context"];
   activeDoc: { did: string; title: string } | null;
+  /** Every chapter of the document, in order; a proposal can hold text for more than one. */
+  documents: { did: string; title: string }[];
   getEditor: (did?: string) => EditorHandle | null;
   onChanged: () => void;
   onOpenSource: OpenSource;
@@ -194,7 +227,28 @@ export function AgentPanel(props: {
 }) {
   const { projectId, events, sources, context, activeDoc, getEditor, onChanged, onOpenSource } = props;
   const [role, setRole] = useState<Role>("chat");
-  const [mode, setMode] = useState<Mode>("auto");
+  const [prefs, setPrefs] = useState(storedPrefs);
+  const { effort } = prefs;
+  // Planning is Savant's; the other agents only know review and auto-insert.
+  const mode: Mode = prefs.mode === "plan" && role !== "chat" ? "review" : prefs.mode;
+  const how: How = mode === "plan" ? "plan" : "auto";
+  const autoInsert = mode === "auto";
+  /** The mode to go back to once a plan is approved. */
+  const acting = useRef<Mode>(prefs.mode === "plan" ? "review" : prefs.mode);
+  const choose = (patch: Partial<{ mode: Mode; effort: Effort }>) => {
+    if (patch.mode && patch.mode !== "plan") acting.current = patch.mode;
+    setPrefs((all) => {
+      const next = { ...all, ...patch };
+      try {
+        window.localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // storage is full or switched off: the choice holds until the page is closed
+      }
+      return next;
+    });
+  };
+  /** Sent with every request to an agent; nothing is sent for "default". */
+  const withEffort = effort === "default" ? {} : { effort };
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<{
     who: string;
@@ -311,30 +365,35 @@ export function AgentPanel(props: {
     for (let i = from; i < handoff.length; i += 1) {
       const part = handoff.length > 1 ? ` part ${i + 1} of ${handoff.length}` : "";
       setPending((p) => p && { ...p, who: "Writer", reasoning: `The Writer is writing${part} from the whole project. This takes a few minutes…`, content: "" });
-      await post("agent", { action: "write", from: "chat", instruction: handoff[i].instruction, did: handoff[i].did, session });
+      const body = { action: "write", from: "chat", instruction: handoff[i].instruction, did: handoff[i].did, session, last: i === handoff.length - 1, ...withEffort };
+      // An empty answer of the Writer is usually gone when the same request is sent again.
+      await post("agent", body).catch((e) => {
+        if (!(e instanceof Error) || e.message !== EMPTY_DRAFT) throw e;
+        return post("agent", body);
+      });
       onChanged();
     }
   };
 
-  const streamChat = (message: string, as: "chat" | "researcher", how: Mode = mode, auto = false) =>
+  const streamChat = (message: string, as: "chat" | "researcher", run: How = how, auto = false) =>
     guard(as === "chat" ? "Savant" : "Researcher", as, auto ? "" : message, async () => {
       // On a host that limits how long a request runs, Savant pauses in time and this page sends it on.
       let next: { message: string; auto: boolean } | null = { message, auto };
       for (let hop = 0; next; hop += 1) {
-        const outcome: Outcome = await chatOnce(next.message, as, how, next.auto);
+        const outcome: Outcome = await chatOnce(next.message, as, run, next.auto);
         next = null;
         if (outcome.handoff) await handWrite(outcome.handoff);
         else if (outcome.paused && hop < MAX_HOPS) next = { message: CONTINUE, auto: true };
       }
     });
 
-  async function chatOnce(message: string, as: "chat" | "researcher", how: Mode, auto: boolean): Promise<Outcome> {
+  async function chatOnce(message: string, as: "chat" | "researcher", run: How, auto: boolean): Promise<Outcome> {
     {
       const outcome: Outcome = {};
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...keyHeaders() },
-        body: JSON.stringify({ message, role: as, session, mode: how, did: activeDoc?.did, auto }),
+        body: JSON.stringify({ message, role: as, session, mode: run, did: activeDoc?.did, auto, ...withEffort }),
         signal: abort.current?.signal,
       });
       if (res.status === 401 && !leaveIfSignedOut(res)) setShowKey(true);
@@ -373,13 +432,13 @@ export function AgentPanel(props: {
     const doc = activeDoc;
     // The proposal arrives with the refreshed history, as a card.
     return guard("Writer", "writer", instruction, async () => {
-      await post("agent", { action: "write", instruction, did: doc.did, session });
+      await post("agent", { action: "write", instruction, did: doc.did, session, ...withEffort });
     });
   };
 
   const support = (claim: string, at: { did: string; insertAt: number } | null) =>
     guard("Citation", "citation", `Find evidence for: “${claim}”`, async () => {
-      const result = await post<{ seq: number }>("agent", { action: "support", claim, session });
+      const result = await post<{ seq: number }>("agent", { action: "support", claim, session, ...withEffort });
       if (at) setLocal((all) => ({ ...all, [result.seq]: { ...all[result.seq], did: at.did, insertAt: at.insertAt } }));
     });
 
@@ -397,7 +456,7 @@ export function AgentPanel(props: {
 
   const review = () =>
     guard("Reviewer", "reviewer", "Check the whole project for contradictions.", async () => {
-      await post("review", { session });
+      await post("review", { session, ...withEffort });
       props.onOpenFindings();
     });
 
@@ -412,10 +471,11 @@ export function AgentPanel(props: {
     else if (role === "chat" || role === "researcher") void streamChat(message, role);
   }
 
-  async function insertDraft(card: Extract<Card, { kind: "draft" }>) {
+  /** `quiet`: inserted without being asked to, so the cursor and the keyboard focus stay where the author has them. */
+  async function insertDraft(card: Extract<Card, { kind: "draft" }>, quiet = false) {
     const editor = getEditor(card.did);
     if (!editor) {
-      setError(`“${card.docTitle}” is not open. Open the document, then press Insert again.`);
+      setError(`“${card.docTitle}” is not open. Open the document, then press Insert${quiet ? "" : " again"}.`);
       return;
     }
     // Figures are drawn here and go into the document as pictures.
@@ -423,14 +483,22 @@ export function AgentPanel(props: {
     for (const block of card.proposal.blocks) {
       if (block.type === "figure" && block.figure) pictures.set(block.figure, await figurePicture(block.figure));
     }
-    editor.insertBlocks(
-      blocksToNodes(
-        card.proposal.blocks,
-        (level, title) => templateHeading(getTemplate(props.template), level, title),
-        (figure) => pictures.get(figure) ?? null,
-      ),
-      titlePlaceholders(props.template),
+    const nodes = blocksToNodes(
+      card.proposal.blocks,
+      (level, title) => templateHeading(getTemplate(props.template), level, title),
+      (figure) => pictures.get(figure) ?? null,
     );
+    const placeholders = titlePlaceholders(props.template);
+    // A paper written in one go holds parts the template keeps in chapters of their own (title page, abstract).
+    const chapters = props.documents.flatMap((d) => {
+      const handle = getEditor(d.did);
+      return handle ? [{ did: d.did, content: handle.blocks() }] : [];
+    });
+    const routed = routeBlocks(card.did, chapters, nodes, placeholders);
+    for (const [did, blocks] of routed) {
+      if (did !== card.did) getEditor(did)?.insertBlocks(blocks, { placeholders, quiet: true });
+    }
+    editor.insertBlocks(routed.get(card.did) ?? [], { placeholders, unused: card.proposal.unused, quiet });
     settle(card.seq, "inserted");
   }
 
@@ -440,7 +508,7 @@ export function AgentPanel(props: {
     void post("agent", { action: "card", seq, status }).catch(() => null);
   }
 
-  function insertCitation(card: Extract<Card, { kind: "support" }>, index: number) {
+  function insertCitation(card: Extract<Card, { kind: "support" }>, index: number, quiet = false) {
     const editor = card.did ? getEditor(card.did) : null;
     if (!editor || card.insertAt === null) {
       setError("Open the chapter that contains this sentence to insert the citation.");
@@ -449,7 +517,7 @@ export function AgentPanel(props: {
     const c = card.result.citations[index];
     const attrs: CitationAttrs = { sid: c.sid, quote: c.quote, start: c.start, end: c.end };
     // Later insertions go after the chips already placed for this sentence.
-    editor.insertCitations(card.insertAt + card.inserted.length * 2, [attrs]);
+    editor.insertCitations(card.insertAt + card.inserted.length * 2, [attrs], quiet);
     setLocal((all) => ({ ...all, [card.seq]: { ...all[card.seq], inserted: [...card.inserted, index] } }));
   }
 
@@ -462,6 +530,36 @@ export function AgentPanel(props: {
       ? [{ ...base, kind: "draft", did: c.did, docTitle: c.docTitle, proposal: c, status: mine.status ?? c.status ?? "open" }]
       : [{ ...base, kind: "support", claim: c.claim, did: mine.did ?? null, insertAt: mine.insertAt ?? null, result: c, inserted: mine.inserted ?? [] }];
   });
+  // Auto-insert: what an agent proposes from now on goes into the document by itself. Proposals that were
+  // already waiting when the page was loaded, or when the mode was switched on, stay with the author.
+  const newest = events.reduce((n, e) => Math.max(n, e.seq), 0);
+  const since = useRef<number | null>(null);
+  const handled = useRef(new Set<number>());
+  useEffect(() => {
+    since.current = autoInsert ? newest : null;
+    // Only the switch itself sets the mark; messages that arrive later must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoInsert]);
+  const insertNew = useRef<() => void>(() => {});
+  useEffect(() => {
+    insertNew.current = () => {
+      if (since.current === null) return;
+      for (const card of cards) {
+        if (card.seq <= since.current || handled.current.has(card.seq)) continue;
+        if (card.kind === "draft" && card.status === "open") {
+          handled.current.add(card.seq);
+          void insertDraft(card, true);
+        } else if (card.kind === "support" && card.insertAt !== null && card.result.citations.length && !card.inserted.length) {
+          // The passage closest to the sentence comes first.
+          handled.current.add(card.seq);
+          insertCitation(card, 0, true);
+        }
+      }
+    };
+  });
+  useEffect(() => {
+    if (autoInsert) insertNew.current();
+  }, [autoInsert, events, local]);
   const hidden = new Set(cards.map((c) => c.seq));
   const current = ROLES.find((r) => r.id === role)!;
   // Each agent tab shows its own exchange, inside the chosen session. Savant still reads everything.
@@ -479,7 +577,7 @@ export function AgentPanel(props: {
   };
   // A plan is on the table: the last thing in this tab is Savant's answer to a request made in plan mode.
   const lastShown = shown[shown.length - 1];
-  const planReady = role === "chat" && mode === "plan" && !busy && lastShown?.kind === "assistant" && !lastShown.questions;
+  const planReady = mode === "plan" && !busy && lastShown?.kind === "assistant" && !lastShown.questions;
   // Questions wait for an answer as long as nothing was said after them.
   const openQuestions = role === "chat" && lastShown?.questions && timeline[timeline.length - 1]?.e === lastShown ? lastShown.seq : null;
   // The page was closed while a turn was being continued: the last answer still waits for its next step.
@@ -499,7 +597,7 @@ export function AgentPanel(props: {
     else void streamChat(CONTINUE, "chat", "auto", true);
   };
   const approvePlan = () => {
-    setMode("auto");
+    choose({ mode: acting.current });
     void streamChat("[plan approved] Carry out the plan above.", "chat", "auto");
   };
   const waiting = pending && pending.session === session && pending.role === role ? pending : null;
@@ -510,28 +608,23 @@ export function AgentPanel(props: {
       const first = own.find((e) => e.kind === "user")?.content ?? own[0]?.content ?? "";
       return { n, count: own.length, title: first.replace(/^\[to [^\]]+\]\s*/, "").slice(0, 60) || "Empty session", at: own[0]?.at ?? null };
     });
+  const sendLabel = role === "writer" ? "Write" : role === "citation" ? "Find evidence" : mode === "plan" ? "Plan" : "Send";
   const iconBtn = "rounded p-1 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900 disabled:opacity-40";
 
   return (
-    <aside className="flex min-h-0 flex-1 flex-col border-l border-neutral-300 bg-white">
-      <div className="border-b border-neutral-200 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-[13px] font-semibold text-neutral-900">Agents</h2>
-          <span
-            className="ml-auto text-[11px] text-neutral-500"
-            title="Sessions only tidy this panel. Savant reads every session, every source and the draft on each request; nothing is summarised."
-          >
-            Session {session}
-          </span>
+    <aside aria-label="Agents" className="flex min-h-0 flex-1 flex-col border-l border-neutral-300 bg-white">
+      <div className="border-b border-neutral-200 px-2 py-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setShowSessions((v) => !v)}
-            title="Earlier sessions"
-            aria-label="Earlier sessions"
+            title="Sessions only tidy this panel. Savant reads every session, every source and the draft on each request; nothing is summarised."
             aria-expanded={showSessions}
-            className={iconBtn}
+            className="flex min-w-0 items-baseline gap-1.5 rounded px-1.5 py-1 text-left hover:bg-neutral-100"
           >
-            <History size={16} aria-hidden />
+            <span className="shrink-0 text-[13px] font-semibold text-neutral-900">Session {session}</span>
+            <span className="min-w-0 truncate text-xs text-neutral-500">{sessions.find((x) => x.n === session)?.title}</span>
+            <ChevronDown size={12} aria-hidden className="shrink-0 self-center text-neutral-500" />
           </button>
           <button
             type="button"
@@ -543,7 +636,7 @@ export function AgentPanel(props: {
             disabled={busy || session > latest || !events.some((e) => e.session === session)}
             title="Start a new session"
             aria-label="Start a new session"
-            className={iconBtn}
+            className={`ml-auto ${iconBtn}`}
           >
             <SquarePen size={16} aria-hidden />
           </button>
@@ -556,13 +649,7 @@ export function AgentPanel(props: {
           >
             <KeyRound size={16} aria-hidden />
           </button>
-          <button
-            type="button"
-            onClick={props.onHide}
-            title="Hide the agent panel"
-            aria-label="Hide the agent panel"
-            className={`-mr-1.5 ${iconBtn}`}
-          >
+          <button type="button" onClick={props.onHide} title="Hide the agent panel" aria-label="Hide the agent panel" className={iconBtn}>
             <PanelRight size={16} aria-hidden />
           </button>
         </div>
@@ -596,54 +683,11 @@ export function AgentPanel(props: {
             </p>
           </div>
         )}
-        <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Agent">
-          {ROLES.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              role="tab"
-              aria-selected={role === r.id}
-              onClick={() => setRole(r.id)}
-              className={`rounded px-2 py-1 text-xs ${
-                role === r.id ? "bg-[#171717] text-white" : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
         {!hasKey && (
-          <div className="mt-2 flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
+          <div className="mt-1.5 flex items-center gap-2 rounded border border-neutral-300 bg-[#fafafa] px-2 py-1.5">
             <p className="min-w-0 flex-1 text-xs leading-4 text-neutral-800">Add your SubQ API key to use the agents.</p>
             <button type="button" onClick={() => setShowKey(true)} className={primaryBtn}>
               Add key
-            </button>
-          </div>
-        )}
-        <p className="mt-2 text-xs leading-4 text-neutral-600">{current.does}</p>
-        {(role === "writer" || role === "chat") && (
-          <p className="mt-1 text-xs text-neutral-900">
-            Writing into: <strong>{activeDoc?.title ?? "no chapter open"}</strong>
-          </p>
-        )}
-        {role === "citation" && (
-          <button type="button" onClick={citeSelection} disabled={busy} className={`${primaryBtn} mt-2 w-full`}>
-            Cite the sentence at my cursor
-          </button>
-        )}
-        {role === "reviewer" && (
-          <div className="mt-2 flex gap-1.5">
-            {busy ? (
-              <button type="button" onClick={stop} className={`${primaryBtn} flex-1`}>
-                Stop
-              </button>
-            ) : (
-              <button type="button" onClick={review} className={`${primaryBtn} flex-1`}>
-                Check the whole project
-              </button>
-            )}
-            <button type="button" onClick={props.onOpenFindings} className={quietBtn}>
-              Findings ({props.findingsCount})
             </button>
           </div>
         )}
@@ -654,13 +698,13 @@ export function AgentPanel(props: {
           <ol className="list-decimal space-y-1 pl-5 text-neutral-600">
             <li>Add your sources with the + below or in the left panel (PDF, Word, text or a link), or ask Savant to find them.</li>
             <li>Ask for anything here: a question, a plan, a section. Nothing is summarised or forgotten.</li>
-            <li>Review what Savant proposes, then insert it into the chapter.</li>
+            <li>Review what Savant proposes and insert it into the chapter, or pick Auto-insert below to have it placed for you.</li>
             <li>Run the Reviewer to catch contradictions before you submit.</li>
           </ol>
         )}
         {events.length > 0 && shown.length === 0 && shownCards.length === 0 && !waiting && (
           <p className="text-neutral-500">
-            Nothing with {role === "chat" ? "Savant" : `the ${current.label}`} in session {session} yet.
+            Nothing with {role === "chat" ? "Savant" : `the ${current.label}`} in session {session} yet. {current.does}
           </p>
         )}
         {timeline.map(({ e, card }) => {
@@ -801,12 +845,12 @@ export function AgentPanel(props: {
                     </button>
                   </>
                 ) : (
-                  <span className="text-xs text-neutral-600">{card.status === "inserted" ? "Inserted into the chapter." : "Discarded."}</span>
+                  <span className="text-xs text-neutral-600">{card.status === "inserted" ? "Inserted into the document." : "Discarded."}</span>
                 )}
                 <span className="ml-auto text-[11px] text-neutral-500">
                   {card.proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.citations.length, 0), 0)} citations verified
                   {card.proposal.droppedCitations > 0 && `, ${card.proposal.droppedCitations} removed (quote not found)`}
-                  {(card.proposal.droppedFigures ?? 0) > 0 && `, ${card.proposal.droppedFigures} table/figure removed (values not in a quote)`}
+                  {(card.proposal.droppedFigures ?? 0) > 0 && `, ${card.proposal.droppedFigures} table/figure removed (empty, or values not in the cited sources)`}
                 </span>
               </footer>
             </section>
@@ -896,14 +940,15 @@ export function AgentPanel(props: {
         <div ref={end} />
       </div>
 
-      {role !== "reviewer" && (
-        <form
-          className="relative border-t border-neutral-200 p-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
-        >
+      <form
+        className="relative border-t border-neutral-200 p-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (role === "reviewer") void review();
+          else send();
+        }}
+      >
+        {role !== "reviewer" && (
           <div
             role="separator"
             aria-orientation="horizontal"
@@ -913,63 +958,93 @@ export function AgentPanel(props: {
             onDoubleClick={() => setBoxHeight(null)}
             className="absolute -top-0.5 left-0 z-10 h-1.5 w-full cursor-row-resize touch-none bg-transparent transition-colors hover:bg-neutral-400 active:bg-[#171717]"
           />
-          <textarea
-            ref={box}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send();
-              }
-            }}
-            rows={3}
-            placeholder={current.placeholder}
-            aria-label={`Message to ${current.label}`}
-            className="block w-full resize-none rounded border border-neutral-300 px-2 py-1.5 text-[13px] leading-5 focus:border-[#171717] focus:outline-none"
-          />
-          <div className="mt-1 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={props.onAddSource}
-              title="Add a source: file or link"
-              aria-label="Add a source: file or link"
-              className="rounded border border-neutral-300 p-1 text-neutral-700 hover:bg-neutral-100"
-            >
-              <Plus size={14} aria-hidden />
+        )}
+        {/* What the chosen agent works on, and its one-click actions. */}
+        <div className="mb-1.5 flex min-h-6 items-center gap-1.5 px-0.5 text-xs text-neutral-600">
+          {(role === "chat" || role === "writer") && (
+            <p className="min-w-0 truncate" title="The chapter last clicked in or scrolled to. Text for another chapter of the template is filed there.">
+              Writing into <strong className="font-medium text-neutral-900">{activeDoc?.title ?? "no chapter open"}</strong>
+            </p>
+          )}
+          {role === "researcher" && <p className="min-w-0 truncate">Surveys every source of the project</p>}
+          {role === "citation" && (
+            <button type="button" onClick={citeSelection} disabled={busy} className={quietBtn}>
+              Cite the sentence at my cursor
             </button>
-            {role === "chat" && (
-              <div className="flex overflow-hidden rounded border border-neutral-300" role="radiogroup" aria-label="Mode">
-                {MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === m.id}
-                    title={m.does}
-                    onClick={() => setMode(m.id)}
-                    className={`px-2 py-0.5 text-xs ${mode === m.id ? "bg-[#171717] text-white" : "bg-white text-neutral-700 hover:bg-neutral-100"}`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <span className="mr-auto min-w-0 truncate text-[11px] text-neutral-500">
-              {role === "chat" ? MODES.find((m) => m.id === mode)!.hint : "Enter to send · Shift+Enter for a new line"}
-            </span>
+          )}
+          {role === "reviewer" && (
+            <>
+              <p className="min-w-0 flex-1 truncate">Checks sources, conversation and draft for contradictions</p>
+              <button type="button" onClick={props.onOpenFindings} className={quietBtn}>
+                Findings ({props.findingsCount})
+              </button>
+            </>
+          )}
+        </div>
+        <div className="rounded-md border border-neutral-300 bg-white focus-within:border-[#171717]">
+          {role !== "reviewer" && (
+            <textarea
+              ref={box}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              rows={3}
+              placeholder={current.placeholder}
+              aria-label={`Message to ${current.label}`}
+              title="Enter to send · Shift+Enter for a new line"
+              className="block w-full resize-none rounded-md bg-transparent px-2.5 pb-1 pt-2 text-[13px] leading-5 focus:outline-none"
+            />
+          )}
+          <div className="flex items-end gap-1 px-1 py-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
+              <button
+                type="button"
+                onClick={props.onAddSource}
+                title="Add a source: file or link"
+                aria-label="Add a source: file or link"
+                className="flex h-6 w-6 items-center justify-center rounded text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900"
+              >
+                <Plus size={14} aria-hidden />
+              </button>
+              <Picker label="Agent" value={role} options={ROLES.map((r) => ({ id: r.id, label: r.label, hint: r.does }))} onChange={setRole} />
+              {(role === "chat" || role === "writer" || role === "citation") && (
+                <Picker label="Mode" value={mode} options={role === "chat" ? MODES : MODES.filter((m) => m.id !== "plan")} onChange={(id) => choose({ mode: id })} />
+              )}
+              <Picker label="Reasoning effort" value={effort} options={EFFORTS} onChange={(id) => choose({ effort: id })} icon={<Brain size={12} aria-hidden />} />
+            </div>
             {busy ? (
-              <button type="button" onClick={stop} className={`${primaryBtn} flex items-center gap-1`} title="Stop what the agent is doing. What it already did stays.">
-                <Square size={10} fill="currentColor" aria-hidden /> Stop
+              <button
+                type="button"
+                onClick={stop}
+                title="Stop what the agent is doing. What it already did stays."
+                aria-label="Stop"
+                className="flex shrink-0 h-6 w-6 items-center justify-center rounded bg-[#171717] text-white hover:bg-black"
+              >
+                <Square size={10} fill="currentColor" aria-hidden />
+              </button>
+            ) : role === "reviewer" ? (
+              <button type="submit" className={`shrink-0 ${primaryBtn}`}>
+                Check the whole project
               </button>
             ) : (
-            <button type="submit" disabled={!input.trim()} className={primaryBtn}>
-              {role === "writer" ? "Write" : role === "citation" ? "Find evidence" : role === "chat" && mode === "plan" ? "Plan" : "Send"}
-            </button>
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                title={sendLabel}
+                aria-label={sendLabel}
+                className="flex shrink-0 h-6 w-6 items-center justify-center rounded bg-[#171717] text-white hover:bg-black disabled:opacity-40"
+              >
+                <ArrowUp size={14} aria-hidden />
+              </button>
             )}
           </div>
-        </form>
-      )}
+        </div>
+      </form>
       {showKey && <ApiKeyDialog serverKey={props.serverKey} onClose={() => setShowKey(false)} />}
     </aside>
   );

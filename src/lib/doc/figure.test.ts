@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTemplate, chapterDoc } from "../templates";
-import { drawFigure, figureText, plottedInQuotes, toFigure } from "./figure";
+import { drawFigure, figureText, plottedInQuotes, toFigure, readFigure } from "./figure";
 import { blocksToNodes, docToText, heading, mergeBlocks, paragraph, text, type Node } from "./tiptap";
 
 const p = (value: string) => paragraph(text(value));
@@ -100,5 +100,23 @@ describe("lead-in lines of a template", () => {
     const apa = getTemplate("apa");
     const merged = mergeBlocks(chapterDoc(apa.chapters[1], apa).content!, [heading(1, "Abstract"), p("The abstract."), p("Keywords: sleep, attention")], 1)!;
     expect(render(merged)).toBe("# Abstract\n\nThe abstract.\n\nKeywords: sleep, attention");
+  });
+});
+
+describe("readFigure", () => {
+  it("reads a chart written as lines", () => {
+    const spec = readFigure("bar\nx: Condition\ny: Digits recalled (of 9)\ncategories: Pink noise | Instrumental | Speech\nMean: 6.2 | 5.8 | 5.3");
+    expect(spec).toEqual({ kind: "bar", xLabel: "Condition", yLabel: "Digits recalled (of 9)", categories: ["Pink noise", "Instrumental", "Speech"], series: [{ name: "Mean", values: [6.2, 5.8, 5.3] }] });
+  });
+  it("reads a flow diagram, one step per line", () => {
+    expect(readFigure("flow\n1. Database search\n2. Full text read\n- Findings compared")?.categories).toEqual(["Database search", "Full text read", "Findings compared"]);
+  });
+  it("reads the same content as JSON and keeps a minus sign", () => {
+    expect(readFigure('{"kind":"line","xLabel":"","yLabel":"","categories":["a","b"],"series":[{"name":"s","values":[1,2]}]}')?.kind).toBe("line");
+    expect(readFigure("bar\ncategories: A | B\nEffect: d: −0.3 | 0.1")?.series[0]).toEqual({ name: "Effect: d", values: [-0.3, 0.1] });
+  });
+  it("gives nothing for an empty or unreadable figure", () => {
+    expect(readFigure("")).toBeNull();
+    expect(readFigure("bar\ncategories: A | B\nMean: 1")).toBeNull();
   });
 });

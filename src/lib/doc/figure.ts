@@ -51,6 +51,62 @@ export function toFigure(raw: unknown): FigureSpec | null {
   return { kind, xLabel: label(r.xLabel), yLabel: label(r.yLabel), categories, series };
 }
 
+/** The lines of a table or figure as the Writer wrote them. Written on one line, the parts are separated by " / ". */
+export function dataLines(data: string): string[] {
+  const text = data.trim();
+  return (/\n/.test(text) ? text.split(/\r?\n/) : text.split(/\s+\/\s+/)).map((l) => l.trim()).filter(Boolean);
+}
+
+/**
+ * Read a figure the way the Writer writes it down, one item per line:
+ *
+ *   bar                              flow
+ *   x: Time awake (h)                Database search
+ *   y: Lapses                        Full text read
+ *   categories: 0 | 16 | 24          Findings compared
+ *   Mean lapses: 2.1 | 4.8 | 14.0
+ *
+ * The same content as JSON is read too. Null when nothing can be drawn from it.
+ */
+export function readFigure(data: string): FigureSpec | null {
+  const text = data.trim();
+  if (text.startsWith("{")) {
+    try {
+      return toFigure(JSON.parse(text));
+    } catch {
+      // not JSON after all: read it as lines
+    }
+  }
+  const lines = dataLines(text);
+  const kind = lines[0]?.toLowerCase().match(/\b(bar|line|flow)\b/)?.[1];
+  if (!kind) return null;
+  const cells = (value: string) => value.split("|").map((c) => c.trim()).filter(Boolean);
+  const rest = lines.slice(1);
+  if (kind === "flow") {
+    return toFigure({ kind, categories: rest.flatMap((l) => cells(l.replace(/^(steps?\s*:|\d+[.)]|[-•*])\s*/i, ""))) });
+  }
+  let xLabel = "";
+  let yLabel = "";
+  let categories: string[] = [];
+  const series: { name: string; values: number[] }[] = [];
+  for (const line of rest) {
+    const head = line.match(/^(x|y|categories)\s*:\s*(.*)$/i);
+    if (head) {
+      const key = head[1].toLowerCase();
+      if (key === "x") xLabel = head[2];
+      else if (key === "y") yLabel = head[2];
+      else categories = cells(head[2]);
+      continue;
+    }
+    // A series: its name, a colon, its values. The name may hold a colon itself.
+    const at = line.lastIndexOf(":");
+    if (at < 1) continue;
+    const values = cells(line.slice(at + 1)).map((v) => Number(v.replace(/[−–]/g, "-").replace(/[^\d.eE+-]/g, "")));
+    series.push({ name: line.slice(0, at).trim(), values });
+  }
+  return toFigure({ kind, xLabel, yLabel, categories, series });
+}
+
 /** Numbers written in a passage: "87.5", "1,234", "0,42", "−3". */
 function numbersIn(passage: string): number[] {
   const out: number[] = [];

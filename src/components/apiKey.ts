@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { FIRECRAWL_KEY_HEADER, SAVANT_KEY_HEADER, SCITE_KEY_HEADER } from "@/lib/savant/key";
+import { FIRECRAWL_KEY_HEADER, SAVANT_KEY_HEADER, SCITE_KEY_HEADER, SCITE_PLAN_HEADER } from "@/lib/savant/key";
 
 /**
  * The author's API keys, kept in this browser's localStorage and nowhere
@@ -16,6 +16,29 @@ const KEYS: Record<KeyName, { storage: string; header: string }> = {
   firecrawl: { storage: "academic-ide:firecrawl-key", header: FIRECRAWL_KEY_HEADER },
   scite: { storage: "academic-ide:scite-key", header: SCITE_KEY_HEADER },
 };
+
+/** Whether the saved Scite key belongs to a plan with the paid API. Kept next to the key. */
+const SCITE_PLAN = "academic-ide:scite-plan";
+
+export type ScitePlan = "free" | "paid";
+
+export function readScitePlan(): ScitePlan {
+  try {
+    return window.localStorage.getItem(SCITE_PLAN) === "paid" ? "paid" : "free";
+  } catch {
+    return "free";
+  }
+}
+
+export function saveScitePlan(plan: ScitePlan): boolean {
+  try {
+    if (plan === "paid") window.localStorage.setItem(SCITE_PLAN, "paid");
+    else window.localStorage.removeItem(SCITE_PLAN);
+  } catch {
+    return false;
+  }
+  return true;
+}
 
 const listeners = new Set<() => void>();
 
@@ -48,6 +71,7 @@ export function keyHeaders(): Record<string, string> {
     const key = readKey(name);
     if (key) headers[KEYS[name].header] = key;
   }
+  if (headers[SCITE_KEY_HEADER] && readScitePlan() === "paid") headers[SCITE_PLAN_HEADER] = "paid";
   return headers;
 }
 

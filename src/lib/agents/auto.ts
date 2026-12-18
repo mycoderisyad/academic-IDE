@@ -3,11 +3,11 @@ import { addSource, loadLedger, type AuthorQuestion, type Db, type NewSource, ty
 import { estimateTokens, planBudget } from "../ledger/budget";
 import { serializeLedger, sha256 } from "../ledger/serialize";
 import { projectCalibration } from "../project";
-import { stream, type SavantMessage, type SavantUsage, type ToolCall } from "../savant/client";
+import { stream, type ReasoningEffort, type SavantMessage, type SavantUsage, type ToolCall } from "../savant/client";
 import type { ServiceKeys } from "../savant/key";
 import { firecrawlKey, firecrawlSearch } from "../sources/firecrawl";
 import { extractMetadata, readLink } from "../sources/ingest";
-import { sciteTallies, type Tally } from "../sources/scite";
+import { sciteKey, sciteRelated, sciteStatements, sciteTallies, type ScitePaper, type Tally } from "../sources/scite";
 import { openAlex } from "../sources/openalex";
 import type { SourceCandidate } from "../sources/types";
 import { proposeDraft, proposeSupport } from "./actions";
@@ -113,6 +113,21 @@ const WEB = tool(
   { query: { type: "string", description: "The search query." } },
 );
 
+const STATEMENTS = tool(
+  "search_statements",
+  "Search Scite's citation statements: the sentences in which papers cite other papers, classified as supporting, contrasting or mentioning. Use it to find out what the literature says about a specific claim, who disputes a finding, and which works are retracted or corrected, which a search by topic does not show. Returns papers with their DOI, citation tallies, editorial notices and the matching statements. A statement shown here is not a source of the project: to cite a paper, add it with add_source and its DOI (only open-access works can be read).",
+  {
+    claim: { type: "string", description: "The claim or finding to look up, as a short phrase, e.g. \"music with lyrics impairs reading comprehension\"." },
+    stance: { type: "string", description: "\"supporting\", \"contrasting\" or \"any\"." },
+  },
+);
+
+const RELATED = tool(
+  "related_papers",
+  "Papers Scite recommends next to a given one. Use it on the best sources of the project to widen the literature beyond keyword search. Returns DOIs for add_source.",
+  { doi: { type: "string", description: "DOI of a paper, e.g. of a source already in the project." } },
+);
+
 const READ = tool(
   "read_page",
   "Read a web page without adding it to the project: a journal's author guidelines, a call for papers, a formatting template. Use it for rules the text must follow, not for evidence; what you read here cannot be cited. Returns the text of the page.",
@@ -208,7 +223,7 @@ What you can do yourself:
   (at most ${MAX_ADDED} per turn) that together cover the background, the main findings, the methods,
   results that disagree, and recent work. Count what the project already has. Call add_source
   for several works in one step.
-- Searching: you have ${MAX_SEARCHES} searches per turn (search_papers and search_web together). Use a
+- Searching: you have ${MAX_SEARCHES} searches per turn (all search tools together). Use a
   different query for each part of the topic instead of rewording one. An everyday question
   seldom has a paper with that title: look for reviews of the science behind it.
 - Writing: when the author wants text in the draft, call write_draft. Do not paste draft prose into
@@ -220,6 +235,16 @@ What you can do yourself:
   example a table that summarises the reviewed studies, a chart of values the sources report,
   a flow diagram of the method or the selection of the literature). The Writer draws them from
   the sources. A thesis or book is written one chapter per call.
+- A paper, however short, carries at least one table and at least one figure unless the author
+  said not to: readers and reviewers expect them. A flow diagram of the method needs no numbers
+  and always fits; add a chart when sources report values that can be compared. Name each one in
+  the brief: its number, its caption, what it shows and which section it belongs to.
+- Which document: a draft made from a template can have several documents (a title page, an
+  abstract, the body of the paper, or one per chapter). Give write_draft the document whose
+  headings the text belongs under. The body of a paper goes into the document that holds its
+  sections, never into the title page or the abstract document, also when one of those is
+  open. Title, abstract and keywords are written in the same call as the body: the editor
+  files them into their own documents, so never spend a call on them alone.
 - One sentence that needs a citation: find_evidence.
 
 After your tool calls, close with two or three sentences: what you did, what was not possible, and
@@ -247,10 +272,11 @@ Keep it compact. End by asking the author to approve the plan or change it.
 /** Where one request may only run a few minutes, a whole paper does not fit in one call of the Writer. */
 const PARTS = `
 THE WRITER WORKS IN PARTS HERE: one call of the Writer may take about four minutes, which is not
-enough for a whole paper. For anything longer than about 1,200 words, call write_draft several
-times in the same step, one call per part of two or three sections, in the order of the paper
-(for an article, for example: title, abstract, keywords and introduction; then related work and
-method; then results and discussion; then conclusion and acknowledgment). Each instruction is a
+enough for a whole paper. For anything longer than about 700 words, call write_draft several
+times in the same step, in the order of the paper, each call for about 400 to 700 words: one main
+section per call (title, abstract and keywords go with the introduction; conclusion and
+acknowledgment go together). A section with a large table is a call of its own with less prose,
+and a table has at most eight rows. Each instruction is a
 complete brief for its part: the working title and aim of the whole paper, exactly which sections
 this call writes and what each must cover, their length, the language and the journal's rules,
 which tables and figures belong to this part with their numbers (number them across the whole
@@ -260,7 +286,7 @@ the history. Your turn ends with these calls.
 `.trim();
 
 function task(mode: AgentMode, active: { did: string; title: string } | null, parts = false): string {
-  const open = active ? `\n\nThe document open in the editor is ${active.did} ("${active.title}"); write there unless the author names another.` : "";
+  const open = active ? `\n\nThe document open in the editor is ${active.did} ("${active.title}"); write there unless the author names another or the text belongs in another document.` : "";
   return (mode === "plan" ? PLAN : AUTO + (parts ? `\n\n${PARTS}` : "")) + open;
 }
 
@@ -273,6 +299,15 @@ function describe(c: SourceCandidate, tally?: Tally): string {
     : "";
   const head = [c.ref, c.title, c.authors.slice(0, 4).join("; ") + (c.authors.length > 4 ? " et al." : ""), c.year ?? "n.d.", c.container ?? "", c.doi ? `doi:${c.doi}` : "", c.license ?? "", cited];
   return `${head.filter(Boolean).join(" | ")}${c.abstract ? `\n  Abstract: ${clip(c.abstract, 500)}` : ""}`;
+}
+
+function describeScite(p: ScitePaper): string {
+  const cited = p.tally ? `cited: ${p.tally.supporting} supporting, ${p.tally.contradicting} contradicting, ${p.tally.mentioning} mentioning` : "";
+  const head = [`doi:${p.doi}`, p.title, p.authors.slice(0, 4).join("; ") + (p.authors.length > 4 ? " et al." : ""), p.year ?? "n.d.", p.journal ?? "", p.openAccess ? "open access" : "not open access", cited];
+  // A retracted or corrected work must not carry an argument.
+  const notices = p.notices.length ? `\n  EDITORIAL NOTICE: ${p.notices.join(", ")}. Do not rely on this work without saying so.` : "";
+  const said = p.statements.slice(0, 3).map((s) => `\n  ${s.type}${s.section ? ` (${s.section})` : ""}: "${clip(s.snippet, 400)}"`).join("");
+  return `${head.filter(Boolean).join(" | ")}${notices}${said}`;
 }
 
 export interface AgentRun {
@@ -293,6 +328,8 @@ export interface AgentRun {
   deadline?: number;
   /** Do not run the Writer inside this request; end the turn and report what it has to write. */
   handoff?: boolean;
+  /** Reasoning effort the author chose, for Savant and for the agents it calls. */
+  effort?: ReasoningEffort;
 }
 
 export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
@@ -301,7 +338,9 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
   const started = Date.now();
   const found = new Map<string, SourceCandidate>();
   const webKey = firecrawlKey(run.keys?.firecrawl);
-  const tools = toolsFor(mode, Boolean(webKey));
+  // A paid Scite plan (the author's choice in the key dialog, or SCITE_PLAN=paid for the server's key) adds two tools.
+  const scite = run.keys?.scitePaid || (!run.keys?.scite && process.env.SCITE_PLAN?.trim().toLowerCase() === "paid") ? sciteKey(run.keys?.scite) : "";
+  const tools = [...toolsFor(mode, Boolean(webKey)), ...(scite ? [STATEMENTS, RELATED] : [])];
   const agentRun = { ...run, tab: "chat" as const };
   const exchange: SavantMessage[] = [];
   let added = 0;
@@ -375,6 +414,36 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       };
     }
 
+    if (call.function.name === "search_statements" && scite) {
+      const claim = String(args.claim ?? "").trim();
+      const stance = args.stance === "supporting" || args.stance === "contrasting" ? args.stance : "any";
+      if (searches >= MAX_SEARCHES) {
+        return { result: `Not searched: the limit of ${MAX_SEARCHES} searches per turn is reached. Work with the results you have.`, step: "" };
+      }
+      searches += 1;
+      const page = await sciteStatements(claim, scite, stance);
+      return {
+        result: page.papers.length
+          ? `${page.total} papers match; the first ${page.papers.length}:\n\n${page.papers.map(describeScite).join("\n\n")}`
+          : "No citation statement matches. Try a shorter wording of the claim.",
+        step: `Searched Scite for ${stance === "any" ? "" : `${stance} `}statements on “${clip(claim, 80)}”: ${page.papers.length} papers.`,
+      };
+    }
+
+    if (call.function.name === "related_papers" && scite) {
+      const doi = String(args.doi ?? "").trim().replace(/^https?:\/\/doi\.org\//i, "");
+      if (!/^10\.\d{4,9}\//.test(doi)) return { result: "Error: give a DOI, e.g. 10.1234/abcd.", step: "" };
+      if (searches >= MAX_SEARCHES) {
+        return { result: `Not searched: the limit of ${MAX_SEARCHES} searches per turn is reached. Work with the results you have.`, step: "" };
+      }
+      searches += 1;
+      const papers = await sciteRelated(doi, scite);
+      return {
+        result: papers.length ? papers.slice(0, 12).map(describeScite).join("\n\n") : "Scite has no related papers for this DOI.",
+        step: `Asked Scite for papers related to ${doi}: ${papers.length} found.`,
+      };
+    }
+
     if (call.function.name === "search_web" && webKey) {
       const query = String(args.query ?? "").trim();
       if (searches >= MAX_SEARCHES) {
@@ -436,14 +505,14 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
           step: `Handed ${handed.length > 1 ? `part ${handed.length} of ` : ""}“${doc.title}” to the Writer.`,
         };
       }
-      const proposal = await proposeDraft(agentRun, String(args.instruction ?? ""), doc.did);
+      const proposal = await proposeDraft(agentRun, String(args.instruction ?? ""), doc.did, true);
       yield { type: "draft", proposal, docTitle: doc.title };
       const cited = proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.citations.length, 0), 0);
       const count = (type: string) => proposal.blocks.filter((b) => b.type === type).length;
       const words = proposal.blocks.reduce((n, b) => n + b.sentences.reduce((m, s) => m + s.text.split(/\s+/).filter(Boolean).length, 0), 0);
       const shown = [count("table") && `${count("table")} table${count("table") === 1 ? "" : "s"}`, count("figure") && `${count("figure")} figure${count("figure") === 1 ? "" : "s"}`].filter(Boolean).join(", ");
       return {
-        result: `The author now has the proposal for ${doc.did} ("${doc.title}") with an Insert button: about ${words} words, ${count("table")} tables, ${count("figure")} figures, ${cited} verified citations, ${proposal.droppedCitations} citations removed because the passage was not found, ${proposal.droppedFigures} tables or figures removed because their values were not in a quoted passage. It is recorded in the history. Writer's summary: ${proposal.summary}`,
+        result: `The author now has the proposal for ${doc.did} ("${doc.title}") with an Insert button: about ${words} words, ${count("table")} tables, ${count("figure")} figures, ${cited} verified citations, ${proposal.droppedCitations} citations removed because the passage was not found, ${proposal.droppedFigures} tables or figures removed because they were empty or their values do not stand in the sources their caption cites (tell the author plainly how many are missing; do not say they were added). It is recorded in the history. Writer's summary: ${proposal.summary}`,
         step: `Wrote a proposal for “${doc.title}” (${cited} verified citations${shown ? `, ${shown}` : ""}).`,
         changed: true,
       };
@@ -491,7 +560,7 @@ export async function* runAgent(run: AgentRun): AsyncGenerator<AgentEvent> {
       messages: [...serialized.messages, ...exchange],
       estimatedInputTokens: estimateTokens(chars, calibration),
       cacheKey: `project-${project.id}`,
-      effort: "low",
+      effort: run.effort ?? "low",
       maxTokens: 60_000,
       tools,
       toolChoice: last ? "none" : "auto",

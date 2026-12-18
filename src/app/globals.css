@@ -85,6 +85,14 @@ body {
   text-indent: 0;
 }
 
+.sheet .sheet-content td p {
+  text-align: left;
+}
+
+.sheet .sheet-content th p {
+  text-align: center;
+}
+
 .sheet .sheet-content blockquote {
   margin: 0.5em 1.27cm;
 }
@@ -102,6 +110,11 @@ body {
   border: 1px solid #000;
   padding: 2pt 5pt;
   vertical-align: top;
+  /* Cells are narrow: never justify them or break inside a word. */
+  text-align: left;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
 }
 
 .sheet .sheet-content th {
@@ -290,6 +303,56 @@ body {
 
 .sheets .sheet.num-none .rm-with-pagination .rm-page-number::before {
   content: "";
+}
+
+/* Tables on paginated sheets. The pages are separated by floats, and a box
+   that starts its own layout (as the plugin makes the whole table body) is
+   moved below a float instead of flowing past it. A body taller than one page
+   then never fits: it is pushed below the last page, a page is added, and it
+   is pushed again, without end. Here every row is a box of its own, so a long
+   table continues on the next page row by row, and no cell is taller than a page. */
+.sheets .sheet .sheet-content.rm-with-pagination table {
+  display: block;
+  margin: 0.6em 0;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination table colgroup {
+  display: none;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination table tbody {
+  display: block;
+  max-height: none;
+  overflow: visible;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination table tbody > tr {
+  display: grid !important;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  /* Never narrower than the page: a row that could shrink would squeeze into the sliver beside a page break. */
+  min-width: 100%;
+}
+
+/* Neighbouring borders overlap, as a collapsed table draws them. */
+.sheets .sheet .sheet-content.rm-with-pagination table tbody > tr + tr {
+  margin-top: -1px;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination table tbody > tr > * + * {
+  margin-left: -1px;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination td,
+.sheets .sheet .sheet-content.rm-with-pagination th {
+  max-height: var(--rm-max-content-child-height);
+  overflow-y: auto;
+}
+
+.sheets .sheet .sheet-content.rm-with-pagination img {
+  max-height: var(--rm-max-content-child-height);
+  width: auto;
+  object-fit: contain;
 }
 
 /* Formulas. */

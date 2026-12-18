@@ -1,7 +1,7 @@
 import { proposeDraft, proposeSupport } from "@/lib/agents/actions";
 import { projectAccess } from "@/lib/auth";
 import { appendEvent, patchEventMeta } from "@/lib/db";
-import { hasServerKey } from "@/lib/savant/client";
+import { hasServerKey, parseEffort } from "@/lib/savant/client";
 import { errorResponse, keyFromRequest, SavantKeyError } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -22,6 +22,10 @@ interface Body {
   claim?: string;
   /** write: Savant handed the writing over; the proposal belongs to its tab and the request is already on record. */
   from?: "chat";
+  /** write, from Savant: false while more parts of the same paper are still to be written. */
+  last?: boolean;
+  /** Reasoning effort the author chose: low, high or max. */
+  effort?: string;
   /** Chat session the request and its answer are shown under. */
   session?: number;
 }
@@ -51,13 +55,13 @@ export async function POST(request: Request, { params }: Ctx) {
   // Checked before the request is saved, so one without a key leaves no trace in the ledger.
   const apiKey = keyFromRequest(request);
   if (!apiKey && !hasServerKey()) return errorResponse(new SavantKeyError());
-  const run = { db, project, session: body.session, apiKey, signal: request.signal };
+  const run = { db, project, session: body.session, apiKey, signal: request.signal, effort: parseEffort(body.effort) };
 
   try {
     if (body.action === "write") {
       const instruction = body.instruction?.trim();
       if (!instruction || !body.did) return Response.json({ error: "Instruction and document are required." }, { status: 400 });
-      if (body.from === "chat") return Response.json(await proposeDraft({ ...run, tab: "chat" }, instruction, body.did));
+      if (body.from === "chat") return Response.json(await proposeDraft({ ...run, tab: "chat" }, instruction, body.did, body.last !== false));
       await appendEvent(db, id, "user", `[to Writer, for ${body.did}] ${instruction}`, { role: "writer" }, body.session);
       return Response.json(await proposeDraft({ ...run, tab: "writer" }, instruction, body.did));
     }

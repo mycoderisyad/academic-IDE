@@ -12,16 +12,21 @@ export const SAVANT_KEY_HEADER = "x-subq-key";
 /** Optional keys of services that help with sources. Same transport, same rule: never stored. */
 export const FIRECRAWL_KEY_HEADER = "x-firecrawl-key";
 export const SCITE_KEY_HEADER = "x-scite-key";
+/** "paid" when the author's Scite plan includes the paid API; without it only the public data is used. */
+export const SCITE_PLAN_HEADER = "x-scite-plan";
 
 export interface ServiceKeys {
   firecrawl?: string;
   scite?: string;
+  /** The Scite key belongs to a plan with the paid API (search of citation statements, related papers). */
+  scitePaid?: boolean;
 }
 
 export function serviceKeysFromRequest(request: Request): ServiceKeys {
   return {
     firecrawl: request.headers.get(FIRECRAWL_KEY_HEADER)?.trim() || undefined,
     scite: request.headers.get(SCITE_KEY_HEADER)?.trim() || undefined,
+    scitePaid: request.headers.get(SCITE_PLAN_HEADER)?.trim().toLowerCase() === "paid",
   };
 }
 

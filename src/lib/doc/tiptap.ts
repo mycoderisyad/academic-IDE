@@ -194,6 +194,137 @@ function fillLeadIns(existing: Node[], incoming: Node[]): { rest: Node[]; fills:
   return { rest, fills };
 }
 
+const keySet = (values: string[]): Set<string> => new Set(values.map((v) => v.toLowerCase().replace(/\s+/g, " ").trim()));
+
+/** Headings every paper has. None of them is the title of one. */
+const SECTION_NAME =
+  /^(abstract|abstrak|introduction|pendahuluan|background|literature review|related work|methods?|methodology|materials and methods|metode( penelitian)?|results?|results and discussion|findings|hasil( dan pembahasan)?|(general )?discussion|pembahasan|conclusions?|kesimpulan|penutup|limitations.*|references?|reference list|daftar pustaka|bibliography|acknowledge?ments?|appendix.*|lampiran.*|keywords|kata kunci|kata pengantar|preface)$/;
+
+/** True when a level 1 heading can be the title of the document: not numbered, and not the name of a section. */
+function isTitle(key: string): boolean {
+  return numberOf(key) === null && !SECTION_NAME.test(key);
+}
+
+/**
+ * Take the headings named in `unused` out of a chapter, each only when no
+ * text stands under it. A heading with subsections goes only when they go
+ * too. `cursor` moves with what is removed before it.
+ */
+function withoutUnused(existing: Node[], unused: string[], cursor: number): { existing: Node[]; cursor: number } {
+  const names = keySet(unused);
+  if (!names.size) return { existing, cursor };
+  const drop = new Set<number>();
+  existing.forEach((node, i) => {
+    const key = headingKey(node);
+    if (key === null || !names.has(key)) return;
+    const level = Number(node.attrs?.level ?? 1);
+    const own = [i];
+    for (let j = i + 1; j < existing.length; j += 1) {
+      const below = existing[j];
+      const belowKey = headingKey(below);
+      if (belowKey !== null) {
+        if (Number(below.attrs?.level ?? 1) <= level) break;
+        // A subsection that stays keeps its parent.
+        if (!names.has(belowKey)) return;
+      } else if (!isEmptyParagraph(below)) return;
+      own.push(j);
+    }
+    own.forEach((j) => drop.add(j));
+  });
+  if (!drop.size) return { existing, cursor };
+  return {
+    existing: existing.filter((_, i) => !drop.has(i)),
+    cursor: cursor - [...drop].filter((i) => i < cursor).length,
+  };
+}
+
+/** One chapter of the document, as the editor holds it. */
+export interface Chapter {
+  did: string;
+  content: Node[];
+}
+
+/**
+ * Split generated blocks over the chapters they belong to. A paper written
+ * in one go carries parts that a template keeps in chapters of their own
+ * (the abstract of an APA paper, the title on its title page): without this
+ * they would stand a second time in the chapter the text was written for.
+ *
+ *  - A heading the target chapter does not have, and another chapter has,
+ *    goes to that chapter with the text below it. Where that chapter closes
+ *    with a lead-in line ("Keywords:"), the part ends with that line, since
+ *    what follows an abstract often has no heading of its own.
+ *  - The title that takes the place of the target's stand-in title also
+ *    replaces the same stand-in in the other chapters; a second copy of the
+ *    title in the text is left out.
+ *
+ * Returns the blocks per chapter id; the target chapter is always present.
+ */
+export function routeBlocks(target: string, chapters: Chapter[], incoming: Node[], placeholders: string[] = []): Map<string, Node[]> {
+  const out = new Map<string, Node[]>([[target, []]]);
+  const home = chapters.find((c) => c.did === target);
+  const others = chapters.filter((c) => c.did !== target);
+  if (!home || !others.length) return out.set(target, incoming);
+  const standIns = keySet(placeholders);
+  const standsIn = (c: Chapter) => c.content.some((n) => n.attrs?.level === 1 && standIns.has(headingKey(n) ?? ""));
+  const homeKeys = new Set(home.content.map(headingKey));
+  const add = (did: string, node: Node) => {
+    const list = out.get(did);
+    if (list) list.push(node);
+    else out.set(did, [node]);
+  };
+  /** The chapter opens with a heading that is still empty and reads like `key` ("Abstrak" for "Abstract"). */
+  const opensAlike = (c: Chapter, level: number, key: string) => {
+    const first = c.content.findIndex((n) => n.type === "heading");
+    const old = first < 0 ? null : headingKey(c.content[first]);
+    if (!old || standIns.has(old) || Number(c.content[first].attrs?.level ?? 1) !== level) return false;
+    if (numberOf(key) !== null || numberOf(old) !== null || key.slice(0, 4) !== old.slice(0, 4)) return false;
+    return c.content.slice(first + 1).every((n) => isEmptyParagraph(n));
+  };
+
+  let dest = target;
+  let destLevel = 0;
+  /** Blocks the part filed elsewhere still takes. */
+  let left = Infinity;
+  let title: string | null = null;
+  incoming.forEach((node, i) => {
+    const key = headingKey(node);
+    if (key === null) {
+      add(dest, node);
+      if (dest !== target && (left -= 1) <= 0) dest = target;
+      return;
+    }
+    const level = Number(node.attrs?.level ?? 1);
+    // The title again, as a paper repeats it above its first page of text.
+    if (key === title) return;
+    if (dest !== target && level > destLevel) return add(dest, node);
+    dest = target;
+    left = Infinity;
+    if (homeKeys.has(key)) return add(target, node);
+    if (title === null && level === 1 && isTitle(key) && standsIn(home)) {
+      title = key;
+      for (const c of chapters) if (c === home || standsIn(c)) add(c.did, node);
+      return;
+    }
+    const chapter = others.find((c) => c.content.some((n) => headingKey(n) === key)) ?? others.find((c) => opensAlike(c, level, key));
+    if (!chapter) return add(target, node);
+    dest = chapter.did;
+    destLevel = level;
+    add(dest, node);
+    const closing = chapter.content.map(leadIn).filter((l): l is string => l !== null).pop();
+    if (!closing) return;
+    // Up to the paragraph that fills the chapter's closing line; without one, a single paragraph.
+    left = 1;
+    for (let j = i + 1; j < incoming.length && incoming[j].type !== "heading"; j += 1) {
+      if (inlineText(incoming[j]).trim().toLowerCase().startsWith(closing)) {
+        left = j - i;
+        break;
+      }
+    }
+  });
+  return out;
+}
+
 /** The numbering a heading starts with: "2.1" of "2.1 Landasan Teori", "iii" of "III. METHOD", "bab ii". */
 function numberOf(key: string): string | null {
   const m = key.match(/^(bab\s+[ivxlc]+)\b/) ?? key.match(/^(\d+(?:\.\d+)*)\.?\s/) ?? key.match(/^([ivxlc]+|[a-z])\.\s/);
@@ -219,12 +350,17 @@ function numberOf(key: string): string | null {
  * A template's lead-in lines ("Abstract—", "Keywords:") are filled the same
  * way, see fillLeadIns().
  *
+ * `unused` names headings of the chapter the finished text has no use for
+ * (the "Participants" of a template in a literature review): they are taken
+ * out when nothing was written under them.
+ *
  * Returns null when nothing incoming has a place in the chapter: the caller
  * then inserts at the cursor as usual.
  */
-export function mergeBlocks(existing: Node[], all: Node[], cursor: number, placeholders: string[] = []): Node[] | null {
+export function mergeBlocks(before: Node[], all: Node[], at: number, placeholders: string[] = [], unused: string[] = []): Node[] | null {
+  const { existing, cursor } = withoutUnused(before, unused, at);
   const { rest: incoming, fills } = fillLeadIns(existing, all);
-  const standIns = new Set(placeholders.map((p) => p.toLowerCase().replace(/\s+/g, " ").trim()));
+  const standIns = keySet(placeholders);
   const used = new Set<Node>();
   const free = (n: Node) => n.type === "heading" && !used.has(n);
   /** No text between this heading and the next one. */
@@ -237,7 +373,8 @@ export function mergeBlocks(existing: Node[], all: Node[], cursor: number, place
   const replaces = (key: string, node: Node, n: Node) => {
     if (!free(n) || n.attrs?.level !== node.attrs?.level) return false;
     const old = headingKey(n)!;
-    if (standIns.has(old)) return true;
+    // A stand-in title is taken by a title, not by the heading of a section ("Conclusion" in an APA paper).
+    if (standIns.has(old)) return isTitle(key);
     if (!empty(n)) return false;
     const [a, b] = [numberOf(key), numberOf(old)];
     return a !== null || b !== null ? a === b : key.slice(0, 4) === old.slice(0, 4);
@@ -255,7 +392,7 @@ export function mergeBlocks(existing: Node[], all: Node[], cursor: number, place
       sections.push({ under, body: [], ...(replaced ? { rename: node } : {}) });
     } else (sections[sections.length - 1]?.body ?? lead).push(node);
   }
-  if (!sections.length && !fills.size) return null;
+  if (!sections.length && !fills.size && existing.length === before.length) return null;
 
   const out = [...existing];
   out.splice(Math.min(Math.max(cursor, 0), out.length), 0, ...lead);

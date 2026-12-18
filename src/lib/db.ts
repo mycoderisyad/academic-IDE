@@ -349,6 +349,8 @@ export type EventCard =
       droppedCitations: number;
       /** Tables and figures removed because their values were not found in a quoted passage. */
       droppedFigures?: number;
+      /** Headings of the document the finished paper has no use for; removed on insert where still empty. */
+      unused?: string[];
       /** Set once the author inserted or discarded the proposal. */
       status?: "inserted" | "discarded";
     }

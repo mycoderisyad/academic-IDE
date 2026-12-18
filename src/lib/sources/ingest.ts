@@ -38,7 +38,7 @@ export async function extractFile(name: string, bytes: Uint8Array): Promise<Extr
   throw new Error(`Unsupported file type .${ext}. Use PDF, DOCX, TXT or MD.`);
 }
 
-function assertPublicUrl(raw: string): URL {
+export function assertPublicUrl(raw: string): URL {
   const url = new URL(raw);
   if (!["http:", "https:"].includes(url.protocol)) throw new Error("Only http and https links are supported.");
   const host = url.hostname.toLowerCase();

@@ -5,7 +5,11 @@ import type { Source } from "@/lib/ledger/schema";
 
 const fieldClass = "w-full rounded border border-neutral-300 px-2 py-1 text-sm focus:border-[#171717] focus:outline-none";
 
-/** Read-only view of a source, scrolled to the quoted passage that serves as evidence. */
+/**
+ * Read-only view of a source. "Text" is what was extracted from it and what the agents read,
+ * scrolled to the quoted passage that serves as evidence; "Original" is the published PDF with
+ * its figures, tables and layout, fetched from the publisher when it is opened.
+ */
 export function SourceViewer(props: {
   projectId: string;
   sid: string;
@@ -16,6 +20,7 @@ export function SourceViewer(props: {
   const [source, setSource] = useState<Source | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [view, setView] = useState<"text" | "original">("text");
   const mark = useRef<HTMLElement | null>(null);
   const url = `/api/projects/${projectId}/sources`;
 
@@ -64,7 +69,39 @@ export function SourceViewer(props: {
 
   const { text } = source;
   const ok = highlight && highlight.end <= text.length && highlight.start < highlight.end;
+  const tab = (id: "text" | "original", label: string, title: string) => (
+    <button
+      type="button"
+      onClick={() => setView(id)}
+      aria-pressed={view === id}
+      title={title}
+      className={`rounded px-2 py-1 text-xs ${view === id ? "bg-[#171717] text-white" : "text-neutral-800 hover:bg-neutral-200"}`}
+    >
+      {label}
+    </button>
+  );
+  const views = (
+    <div className="flex items-center gap-1 border-b border-neutral-300 bg-[#f5f5f5] px-3 py-1.5">
+      {tab("text", "Text", "The text extracted from the source: what the agents read and quote")}
+      {tab("original", "Original", "The source as published, with its figures and tables")}
+      {view === "original" && source.url && (
+        <a href={source.url} target="_blank" rel="noreferrer" className="ml-auto text-xs text-neutral-600 underline">
+          Open in a new tab
+        </a>
+      )}
+    </div>
+  );
+  if (view === "original") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-[#ebebeb]">
+        {views}
+        <iframe key={sid} src={`${url}/original?sid=${sid}`} title={`Original of ${source.title}`} className="min-h-0 w-full flex-1 border-0 bg-white" />
+      </div>
+    );
+  }
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {views}
     <div className="min-h-0 flex-1 overflow-auto bg-[#ebebeb] px-6 py-6">
       <article className="mx-auto max-w-[210mm] bg-white px-12 py-10 shadow-[0_1px_4px_rgba(0,0,0,0.25)]">
         <header className="mb-6 border-b border-neutral-200 pb-4">
@@ -140,6 +177,7 @@ export function SourceViewer(props: {
           )}
         </div>
       </article>
+    </div>
     </div>
   );
 }

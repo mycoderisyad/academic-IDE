@@ -6,7 +6,7 @@ import { estimateTokens } from "@/lib/ledger/budget";
 import type { AgentRole, EventKind } from "@/lib/ledger/schema";
 import { serializeLedger } from "@/lib/ledger/serialize";
 import { projectCalibration, recordUsage } from "@/lib/project";
-import { hasServerKey, stream } from "@/lib/savant/client";
+import { hasServerKey, parseEffort, stream } from "@/lib/savant/client";
 import { describeError, errorResponse, isKeyError, keyFromRequest, SavantKeyError, serviceKeysFromRequest } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -56,7 +56,8 @@ export async function POST(request: Request, { params }: Ctx) {
   const access = await projectAccess(id);
   if (access instanceof Response) return access;
   const { db, project } = access;
-  const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number; mode?: AgentMode; did?: string; auto?: boolean };
+  const body = (await request.json()) as { message?: string; role?: AgentRole; session?: number; mode?: AgentMode; did?: string; auto?: boolean; effort?: string };
+  const effort = parseEffort(body.effort);
   const message = body.message?.trim();
   if (!message) return Response.json({ error: "Message is empty." }, { status: 400 });
   const role = body.role && body.role in ROLE_TASK ? (body.role as Exclude<AgentRole, "reviewer">) : "chat";
@@ -100,7 +101,7 @@ export async function POST(request: Request, { params }: Ctx) {
         const save = (meta: Record<string, unknown>) =>
           said.trim() ? appendEvent(db, id, "assistant", said.trim(), { mode, ...(added.length ? { added } : {}), ...(questions ? { questions } : {}), ...(paused ? { paused } : {}), ...(handoff ? { handoff } : {}), ...meta }, body.session) : null;
         try {
-          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: turn.signal, deadline: TURN_SECONDS ? Date.now() + TURN_SECONDS * 1000 : undefined, handoff: TURN_SECONDS > 0 })) {
+          for await (const event of runAgent({ db, project, mode, activeDid: body.did, session: body.session, apiKey, keys, signal: turn.signal, deadline: TURN_SECONDS ? Date.now() + TURN_SECONDS * 1000 : undefined, handoff: TURN_SECONDS > 0, effort })) {
             if (event.type === "content") said += event.text;
             if (event.type === "sources") added.push({ sid: event.sid, title: event.title });
             if (event.type === "questions") questions = event.questions;
@@ -153,7 +154,7 @@ export async function POST(request: Request, { params }: Ctx) {
           messages: serialized.messages,
           estimatedInputTokens: estimateTokens(serialized.chars.total, projectCalibration(project)),
           cacheKey: `project-${id}`,
-          effort: "high",
+          effort: effort ?? "high",
           maxTokens: 60_000,
           signal: request.signal,
           apiKey,

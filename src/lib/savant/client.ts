@@ -16,7 +16,13 @@ import { Scheduler } from "./scheduler";
 export const SAVANT_MODEL = "subq-savant-1.4";
 export const SAVANT_BASE_URL = "https://api.subq.ai/v1";
 
+/** The levels SubQ documents for `reasoning_effort`; reasoning cannot be turned off. */
 export type ReasoningEffort = "low" | "high" | "max";
+
+/** The effort a request names, or undefined when it names none (each agent then uses its own). */
+export function parseEffort(value: unknown): ReasoningEffort | undefined {
+  return value === "low" || value === "high" || value === "max" ? value : undefined;
+}
 
 export interface SavantUsage {
   promptTokens: number;

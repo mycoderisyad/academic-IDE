@@ -2,7 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { readKey, saveKey, type KeyName } from "./apiKey";
+import { readKey, readScitePlan, saveKey, saveScitePlan, type KeyName, type ScitePlan } from "./apiKey";
 
 const FIELDS: { name: KeyName; label: string; required: boolean; does: string; href: string; site: string }[] = [
   {
@@ -25,7 +25,7 @@ const FIELDS: { name: KeyName; label: string; required: boolean; does: string; h
     name: "scite",
     label: "Scite",
     required: false,
-    does: "Savant already sees how often a work is supported or contradicted by later papers; that data is public. A key is sent along when you have one.",
+    does: "Without a key Savant already sees how often a work is supported or contradicted by later papers; that data is public and free.",
     href: "https://scite.ai/users/me/api",
     site: "scite.ai",
   },
@@ -38,6 +38,8 @@ export function ApiKeyDialog(props: { serverKey: boolean; onClose: () => void })
   const { serverKey, onClose } = props;
   const [saved] = useState(read);
   const [values, setValues] = useState(saved);
+  const [savedPlan] = useState(readScitePlan);
+  const [plan, setPlan] = useState<ScitePlan>(savedPlan);
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
@@ -49,12 +51,12 @@ export function ApiKeyDialog(props: { serverKey: boolean; onClose: () => void })
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const changed = FIELDS.some((f) => values[f.name].trim() !== saved[f.name]);
+  const changed = FIELDS.some((f) => values[f.name].trim() !== saved[f.name]) || plan !== savedPlan;
   // The agents cannot run without a SubQ key, unless the server has its own.
   const missing = !values.subq.trim() && !serverKey;
 
   const store = () => {
-    if (FIELDS.every((f) => saveKey(values[f.name], f.name))) onClose();
+    if (saveScitePlan(values.scite.trim() ? plan : "free") && FIELDS.every((f) => saveKey(values[f.name], f.name))) onClose();
     else setError("This browser refused to store the keys. Allow site data for this page and try again.");
   };
 
@@ -120,6 +122,25 @@ export function ApiKeyDialog(props: { serverKey: boolean; onClose: () => void })
                 {f.does}
                 {f.required && serverKey && " This server also has a key of its own, used when you save none."}
               </p>
+              {f.name === "scite" && (
+                <fieldset className="mt-1.5 space-y-1 text-xs leading-4 text-neutral-700" disabled={!values.scite.trim()}>
+                  <legend className="sr-only">Scite plan</legend>
+                  <label className="flex items-start gap-1.5">
+                    <input type="radio" name="scite-plan" checked={plan === "free"} onChange={() => setPlan("free")} className="mt-0.5" />
+                    <span>
+                      <span className="font-medium text-neutral-900">Free</span>: citation tallies only. Uses none of your API calls.
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-1.5">
+                    <input type="radio" name="scite-plan" checked={plan === "paid"} onChange={() => setPlan("paid")} className="mt-0.5" />
+                    <span>
+                      <span className="font-medium text-neutral-900">Paid API</span>: Savant can also search what papers say about a claim
+                      (supporting or contrasting citation statements), find papers related to a source, and see retraction notices. Each
+                      such search is one API call of your Scite plan.
+                    </span>
+                  </label>
+                </fieldset>
+              )}
             </div>
           ))}
           <p className="border-t border-neutral-200 pt-2 text-xs leading-5 text-neutral-600">

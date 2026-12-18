@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chapterDoc, getTemplate } from "../templates";
-import { docToText, heading, mergeBlocks, paragraph, text, type Node } from "./tiptap";
+import { docToText, heading, mergeBlocks, paragraph, routeBlocks, text, type Node } from "./tiptap";
 
 const p = (value: string) => paragraph(text(value));
 const render = (content: Node[]) => docToText({ type: "doc", content });
@@ -108,5 +108,88 @@ describe("mergeBlocks", () => {
   it("leaves the chapter alone when no incoming heading is known", () => {
     expect(mergeBlocks(outline, [heading(2, "6. Limitations"), p("None.")], 1)).toBeNull();
     expect(mergeBlocks(outline, [p("Just a paragraph.")], 1)).toBeNull();
+  });
+
+  it("keeps a stand-in title when the first heading is a section, not a title", () => {
+    const apa = getTemplate("apa");
+    const paper = chapterDoc(apa.chapters[2], apa).content!;
+    const merged = mergeBlocks(paper, [heading(1, "Conclusion"), p("The end.")], paper.length, ["Paper Title"]);
+    // "Conclusion" is new text at the cursor; the title still waits for a real one.
+    expect(merged).toBeNull();
+  });
+
+  it("takes out template headings the paper has no use for, only where they are empty", () => {
+    const apa = getTemplate("apa");
+    const paper = chapterDoc(apa.chapters[2], apa).content!;
+    const merged = mergeBlocks(paper, [heading(1, "Method"), p("How the literature was searched."), heading(1, "Results"), p("Found.")], 0, ["Paper Title"], [
+      "Participants",
+      "Procedure",
+      "Results",
+    ])!;
+    // "Results" has text now, so it stays whatever the list says.
+    expect(render(merged)).toBe("# Paper Title\n\n# Method\n\nHow the literature was searched.\n\n# Results\n\nFound.\n\n# Discussion");
+    // A heading with a subsection that stays is kept.
+    const kept = mergeBlocks([heading(1, "Method"), heading(2, "Participants"), p("Forty students.")], [], 0, [], ["Method"]);
+    expect(kept).toBeNull();
+  });
+});
+
+describe("routeBlocks", () => {
+  const apa = getTemplate("apa");
+  const chapters = () => apa.chapters.map((c, i) => ({ did: `d0${i + 1}`, content: chapterDoc(c, apa).content! }));
+  const stand = ["Paper Title", "Paper Title"];
+
+  it("files the title and the abstract of an APA paper into their own chapters", () => {
+    const all = chapters();
+    const title = heading(1, "Generative AI and Student Performance");
+    const routed = routeBlocks(
+      "d03",
+      all,
+      [
+        title,
+        heading(1, "Abstract"),
+        p("One paragraph."),
+        p("Keywords: generative AI, learning"),
+        // The paper repeats its title above the first page of text; the introduction has no heading.
+        title,
+        p("Introduction, first paragraph."),
+        heading(1, "Method"),
+        p("Search."),
+      ],
+      stand,
+    );
+    expect(render(routed.get("d01")!)).toBe("# Generative AI and Student Performance");
+    expect(render(routed.get("d02")!)).toBe("# Abstract\n\nOne paragraph.\n\nKeywords: generative AI, learning");
+    expect(render(routed.get("d03")!)).toBe("# Generative AI and Student Performance\n\nIntroduction, first paragraph.\n\n# Method\n\nSearch.");
+
+    // Merged, every chapter has its part once and no stand-in is left.
+    const merged = all.map((c) => render(mergeBlocks(c.content, routed.get(c.did)!, c.content.length, stand)!));
+    expect(merged[0]).toBe("# Generative AI and Student Performance\n\nAuthor Name\n\nDepartment, University\n\nCourse Number: Course Name\n\nInstructor Name\n\nDue Date");
+    expect(merged[1]).toBe("# Abstract\n\nOne paragraph.\n\nKeywords: generative AI, learning");
+    expect(merged[2]).toBe(
+      "# Generative AI and Student Performance\n\nIntroduction, first paragraph.\n\n# Method\n\nSearch.\n\n## Participants\n\n## Procedure\n\n# Results\n\n# Discussion",
+    );
+  });
+
+  it("takes one paragraph for an abstract without a keywords line, and leaves the rest in the paper", () => {
+    const routed = routeBlocks("d03", chapters(), [heading(1, "Abstract"), p("The abstract."), p("Introduction."), heading(1, "Results"), p("R.")], stand);
+    expect(render(routed.get("d02")!)).toBe("# Abstract\n\nThe abstract.");
+    expect(render(routed.get("d03")!)).toBe("Introduction.\n\n# Results\n\nR.");
+  });
+
+  it("sends a whole chapter, subsections included, to the chapter that has its heading", () => {
+    const skripsi = getTemplate("skripsi");
+    const all = skripsi.chapters.map((c, i) => ({ did: `d${i}`, content: chapterDoc(c, skripsi).content! }));
+    const routed = routeBlocks("d3", all, [heading(1, "BAB II TINJAUAN PUSTAKA"), heading(2, "2.1 Landasan Teori"), p("Teori."), heading(1, "Abstract"), p("Ringkasan.")], ["Judul Skripsi"]);
+    expect(routed.get("d3")).toEqual([]);
+    expect(render(routed.get("d4")!)).toBe("# BAB II TINJAUAN PUSTAKA\n\n## 2.1 Landasan Teori\n\nTeori.");
+    // "Abstract" for the still empty "Abstrak".
+    expect(render(routed.get("d2")!)).toBe("# Abstract\n\nRingkasan.");
+  });
+
+  it("leaves a document of one chapter alone", () => {
+    const jurnal = getTemplate("jurnal");
+    const blocks = [heading(1, "A Title"), p("Text.")];
+    expect(routeBlocks("d01", [{ did: "d01", content: chapterDoc(jurnal.chapters[0], jurnal).content! }], blocks, ["Title"]).get("d01")).toBe(blocks);
   });
 });

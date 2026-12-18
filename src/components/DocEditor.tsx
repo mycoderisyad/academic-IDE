@@ -32,9 +32,21 @@ export interface EditorHandle {
   /** The selected text, or the sentence around the cursor, and where a citation for it belongs. */
   claim: () => { text: string; insertAt: number } | null;
   /** Insert generated blocks: under the headings the chapter already has, otherwise after the block that holds the cursor. */
-  insertBlocks: (nodes: Node[], placeholders?: string[]) => void;
+  insertBlocks: (
+    nodes: Node[],
+    options?: {
+      /** Stand-in titles of the template, which a real title replaces. */
+      placeholders?: string[];
+      /** Headings to take out where nothing stands under them. */
+      unused?: string[];
+      /** Leave the keyboard focus where it is (the author may be typing the next message). */
+      quiet?: boolean;
+    },
+  ) => void;
+  /** The blocks of the chapter as they are now. */
+  blocks: () => Node[];
   /** Insert citation chips at a position returned by `claim`. */
-  insertCitations: (at: number, cites: CitationAttrs[]) => void;
+  insertCitations: (at: number, cites: CitationAttrs[], quiet?: boolean) => void;
 }
 
 /** Where the reader is: the chapter and the index of the heading at the top of the view. */
@@ -79,29 +91,38 @@ function handleFor(did: string, editor: Editor): EditorHandle {
   return {
     did,
     claim: () => claimAt(editor),
-    insertBlocks: (nodes, placeholders) => {
+    blocks: () => (editor.getJSON().content ?? []) as Node[],
+    insertBlocks: (nodes, options = {}) => {
+      if (!nodes.length && !options.unused?.length) return;
+      const chain = () => (options.quiet ? editor.chain() : editor.chain().focus());
       const { $to } = editor.state.selection;
       const onEmpty = $to.depth === 1 && $to.parent.type.name === "paragraph" && $to.parent.content.size === 0;
       // Text for headings the chapter already has (a template outline) is filed under them, not added as a second copy.
       const current = (editor.getJSON().content ?? []) as Node[];
-      const merged = mergeBlocks(current, nodes, $to.depth >= 1 ? $to.index(0) + (onEmpty ? 0 : 1) : current.length, placeholders);
+      const merged = mergeBlocks(current, nodes, $to.depth >= 1 ? $to.index(0) + (onEmpty ? 0 : 1) : current.length, options.placeholders, options.unused);
       if (merged) {
-        editor.chain().focus().insertContentAt({ from: 0, to: editor.state.doc.content.size }, merged).run();
+        chain().insertContentAt({ from: 0, to: editor.state.doc.content.size }, merged).run();
+        return;
+      }
+      if (!nodes.length) return;
+      if (options.quiet) {
+        // Nobody chose a place for it: a section the chapter does not have yet goes to its end.
+        chain().insertContentAt(editor.state.doc.content.size, nodes).run();
         return;
       }
       if (onEmpty) {
         // An empty paragraph is a placeholder: the new text takes its place.
-        editor.chain().focus().insertContentAt({ from: $to.before(1), to: $to.after(1) }, nodes).run();
+        chain().insertContentAt({ from: $to.before(1), to: $to.after(1) }, nodes).run();
         return;
       }
       const at = $to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size;
-      editor.chain().focus().insertContentAt(at, nodes).run();
+      chain().insertContentAt(at, nodes).run();
     },
-    insertCitations: (at, cites) => {
+    insertCitations: (at, cites, quiet) => {
       const pos = Math.min(at, editor.state.doc.content.size);
       const nodes: Node[] = [];
       for (const c of cites) nodes.push(text(" "), citation(c));
-      editor.chain().focus().insertContentAt(pos, nodes).run();
+      (quiet ? editor.chain() : editor.chain().focus()).insertContentAt(pos, nodes).run();
     },
   };
 }
@@ -169,7 +190,8 @@ function ChapterSheet(props: {
       Highlight.configure({ multicolor: true }),
       // No default alignment: the sheet's CSS justifies paragraphs and centres chapter titles.
       TextAlign.configure({ types: ["heading", "paragraph"] }),
-      TableKit.configure({ table: { resizable: true } }),
+      // Columns are equal on the paginated sheet (see globals.css), so there is nothing to drag.
+      TableKit.configure({ table: { resizable: false } }),
       Image,
       Superscript,
       Subscript,

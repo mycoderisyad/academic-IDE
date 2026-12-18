@@ -3,6 +3,7 @@ import { runReview } from "@/lib/agents/reviewer";
 import { projectAccess } from "@/lib/auth";
 import { appendEvent, loadLedger, saveFindings } from "@/lib/db";
 import { projectCalibration, recordUsage } from "@/lib/project";
+import { parseEffort } from "@/lib/savant/client";
 import { errorResponse, keyFromRequest } from "@/lib/savant/key";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -16,11 +17,12 @@ export async function POST(request: Request, { params }: Ctx) {
   const access = await projectAccess(id);
   if (access instanceof Response) return access;
   const { db, project } = access;
-  const { session } = (await request.json().catch(() => ({}))) as { session?: number };
+  const { session, effort } = (await request.json().catch(() => ({}))) as { session?: number; effort?: string };
   try {
     const run = await runReview(await loadLedger(db, id), {
       calibration: projectCalibration(project),
       relocate: true,
+      effort: parseEffort(effort),
       apiKey: keyFromRequest(request),
     });
     await saveFindings(db, id, randomUUID(), run.findings);

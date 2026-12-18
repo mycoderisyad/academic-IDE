@@ -1,4 +1,4 @@
-import { heading, paragraph, text, type Node } from "../doc/tiptap";
+import { heading, paragraph, text, type DraftBlock, type Node } from "../doc/tiptap";
 
 /**
  * Document templates. Each template creates the chapters of the document
@@ -15,6 +15,8 @@ export interface TemplateChapter {
   outline: [Level, string][];
   /** Page numbering of this part; chapters are numbered 1, 2, 3 unless stated. */
   numbering?: "none" | "roman" | "arabic";
+  /** The plain lines of this part are centred, as on a title page. */
+  centredLines?: boolean;
 }
 
 export interface Template {
@@ -185,7 +187,23 @@ export const TEMPLATES: Template[] = [
       "Use bias-free language, the past tense for what studies did and found, and report statistics in APA form with italic symbols, e.g. $M = 3.2$, $SD = 0.8$, $p = .03$.",
     ].join("\n"),
     chapters: [
-      { title: "Title page", outline: [h(1, "Paper Title"), h(0, "Author Name"), h(0, "Department, University"), h(0, "Course, Instructor, Date")] },
+      {
+        // Student title page (APA 7, section 2.3): the title three or four lines down, one blank line, then one line each.
+        title: "Title page",
+        centredLines: true,
+        outline: [
+          h(0, ""),
+          h(0, ""),
+          h(0, ""),
+          h(1, "Paper Title"),
+          h(0, ""),
+          h(0, "Author Name"),
+          h(0, "Department, University"),
+          h(0, "Course Number: Course Name"),
+          h(0, "Instructor Name"),
+          h(0, "Due Date"),
+        ],
+      },
       { title: "Abstract", outline: [h(1, "Abstract"), h(0, ""), h(0, "Keywords: ")] },
       {
         title: "Paper",
@@ -274,7 +292,8 @@ export function chapterDoc(chapter: TemplateChapter, template?: Template): Node 
   const content: Node[] = [];
   for (const [level, value] of chapter.outline) {
     if (level === 0) {
-      content.push(value ? paragraph(text(value)) : paragraph());
+      const line = value ? paragraph(text(value)) : paragraph();
+      content.push(chapter.centredLines ? { ...line, attrs: { textAlign: "center" } } : line);
       continue;
     }
     content.push(templateHeading(template, level, value));
@@ -290,6 +309,55 @@ export function titlePlaceholders(templateId: string): string[] {
     .chapters.flatMap((c) => c.outline)
     .filter(([level, value]) => level === 1 && stand.test(value))
     .map(([, value]) => value);
+}
+
+/** Plain lines of a template that stand in for what only the author knows: "Author Name", "Due Date". */
+export function standInLines(templateId: string): string[] {
+  return getTemplate(templateId)
+    .chapters.flatMap((c) => c.outline)
+    .filter(([level, value]) => level === 0 && value.trim() && !/(—|:)\s*$/.test(value))
+    .map(([, value]) => value);
+}
+
+const plain = (value: string) => value.toLowerCase().replace(/\s+/g, " ").replace(/[.:]+$/, "").trim();
+
+/** The heading of a reference list, with or without a number in front. */
+const REFERENCE_LIST = /^(?:[\divxlc]+\.?\s+)?(references?|reference list|daftar pustaka|daftar referensi|bibliography|works cited)$/;
+
+/**
+ * Take out of a proposal what would stand twice, or not belong, in a document
+ * of this template:
+ *  - a reference list: the editor builds it from the citations;
+ *  - the template's stand-in lines written out as text ("Author Name");
+ *  - the title a second time (a paper repeats it above its first page of text,
+ *    the template already has both places);
+ *  - headings at the end with nothing below them.
+ */
+export function tidyBlocks(templateId: string, blocks: DraftBlock[]): DraftBlock[] {
+  const said = (b: DraftBlock) => plain(b.sentences.map((s) => s.text).join(" "));
+  // The last one is the line an APA project made before the title page was corrected still has.
+  const standIns = new Set([...standInLines(templateId), "Course, Instructor, Date"].map(plain));
+  const listTitle = plain(referencesTitle(templateId));
+  const out: DraftBlock[] = [];
+  const titles = new Set<string>();
+  let skipping = false;
+  for (const block of blocks) {
+    if (block.type === "heading") {
+      const key = said(block);
+      skipping = key === listTitle || REFERENCE_LIST.test(key);
+      if (skipping) continue;
+      if (block.level === 1) {
+        if (titles.has(key)) continue;
+        titles.add(key);
+      }
+    } else if (skipping) continue;
+    else if (block.type === "paragraph" && standIns.has(said(block)) && !block.sentences.some((s) => s.citations.length)) continue;
+    out.push(block);
+  }
+  // A proposal of headings only (a title, say) is kept as it is.
+  if (!out.some((b) => b.type !== "heading")) return out;
+  while (out.length && out[out.length - 1].type === "heading") out.pop();
+  return out;
 }
 
 /** True when level 1 headings of this template are shown as typed, not in capitals. */
